@@ -26,6 +26,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n')
 
 const schema = read('supabase-schema.sql')
 const playerView = read('src/views/player.js')
+const screenView = read('src/views/screen.js')
 
 // Pull the final definition of a function out of the generated schema (later
 // definitions supersede earlier ones, so the LAST one is what runs).
@@ -98,6 +99,70 @@ describe('the murderer never leaks to a player', () => {
     if (reveals.length > 0) {
       expect(js).toMatch(/get_reveal/)
     }
+  })
+})
+
+// The big screen (storskjerm.html) is logged in as the HOST'S account, but it
+// stands in the middle of the room. It must never show more than a guest may
+// see — that is the whole point of giving it its own RPC instead of reusing
+// the host ones.
+describe('the big screen shows only what a guest may see', () => {
+  const stripComments = (sql) => sql.replace(/--[^\n]*/g, '')
+
+  it('screen_get_game reads the solution ONLY inside a status = revealed gate', () => {
+    const body = stripComments(lastDefinition('screen_get_game'))
+    const gate = body.match(/if v_game\.status = 'revealed' then[\s\S]*?end if;/)
+    expect(gate, 'the killer and resolution must sit behind the reveal check').not.toBeNull()
+    expect(gate[0]).toMatch(/s\.is_killer/)
+    expect(gate[0]).toMatch(/v_game\.resolution/)
+
+    // Everything outside that block must be free of the protected columns.
+    const outside = body.replace(gate[0], '')
+    expect(outside).not.toMatch(/is_killer/)
+    expect(outside).not.toMatch(/resolution/)
+  })
+
+  it('screen_get_game never returns secrets, alibis, tokens or the runbook', () => {
+    const body = stripComments(lastDefinition('screen_get_game'))
+    expect(body).not.toMatch(/\.secret\b/)
+    expect(body).not.toMatch(/\.alibi\b/)
+    expect(body).not.toMatch(/token/)
+    expect(body).not.toMatch(/runbook/)
+  })
+
+  it('screen_get_game shows only evidence the host has revealed', () => {
+    expect(lastDefinition('screen_get_game')).toMatch(/and pol\.revealed/)
+  })
+
+  it.each(['screen_list_my_games', 'screen_get_game'])(
+    '%s requires a login and only shows games this account owns',
+    (fn) => {
+      const body = lastDefinition(fn)
+      expect(body).toMatch(/v_uid\s+uuid := auth\.uid\(\)/)
+      expect(body).toMatch(/if v_uid is null then\s*\n\s*raise exception/)
+      expect(body).toMatch(/owner_id = v_uid/)
+    }
+  )
+
+  it('screen_list_my_games leaks neither the solution nor a token', () => {
+    const body = stripComments(lastDefinition('screen_list_my_games'))
+    expect(body).not.toMatch(/resolution|is_killer|token|runbook|secret|alibi/)
+  })
+
+  it('host_link_game_to_account needs the host token and cannot take another account\'s game', () => {
+    const body = lastDefinition('host_link_game_to_account')
+    expect(body).toMatch(/_host_game\(p_host_token\)/)
+    expect(body).toMatch(/v_game\.owner_id <> v_uid then\s*\n\s*raise exception/)
+  })
+
+  it('the screen view calls only the screen RPCs and never touches protected columns', () => {
+    const js = screenView.replace(/\/\/[^\n]*/g, '')
+    expect(js).not.toMatch(/is_killer/)
+    expect(js).not.toMatch(/\.secret\b/)
+    expect(js).not.toMatch(/\.alibi\b/)
+    expect(js).not.toMatch(/host_token|loadHost/)
+    const calls = new Set([...js.matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))
+    expect(calls).toEqual(new Set(['screen_list_my_games', 'screen_get_game']))
   })
 })
 
