@@ -213,6 +213,20 @@ function renderList() {
         </form>
       </div>
 
+      <details class="editor">
+        <summary>${icon(I.locked, { lead: true })}Har du en forfatternøkkel? Åpne mysteriet her</summary>
+        <div class="card">
+          <p class="hint">Mysterier ligger på enheten de ble laget på. Lim inn
+          forfatternøkkelen for å redigere et mysterium på denne enheten også.</p>
+          <form id="add-key-form">
+            <label for="ak-token">Forfatternøkkel</label>
+            <input id="ak-token" name="token" required autocomplete="off" spellcheck="false"
+                   placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+            <button>${icon(I.unlocked, { lead: true })}Åpne mysteriet</button>
+          </form>
+        </div>
+      </details>
+
       <footer class="app-footer">
         <span>MurderMystery — Verkstedet</span>
       </footer>
@@ -226,6 +240,35 @@ function renderList() {
     e.preventDefault()
     createMystery(e.target.elements.title.value, e.target.elements.copy.checked)
   })
+  app.querySelector('#add-key-form').addEventListener('submit', (e) => {
+    e.preventDefault()
+    addByOwnerToken(e.target.elements.token.value)
+  })
+}
+
+// Open a mystery made on another device (or by a script) from its secret
+// author key. Grants nothing new: whoever holds the key can already edit the
+// mystery through the owner_* RPCs. The key is checked against the database
+// BEFORE it is saved, so a typo never lands in the list.
+async function addByOwnerToken(raw) {
+  const token = String(raw).trim()
+  state.error = ''
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) {
+    state.error = 'Det ser ikke ut som en forfatternøkkel (formatet er xxxxxxxx-xxxx-…).'
+    render()
+    return
+  }
+  try {
+    const { mystery } = await rpc('owner_get_mystery', { p_owner_token: token })
+    const list = loadStudioList()
+    if (!list.some((entry) => entry.owner_token === token)) {
+      saveStudioList([...list, { mystery_id: mystery.id, owner_token: token }])
+    }
+    await openEditor(token)
+  } catch {
+    state.error = 'Fant ikke noe mysterium med den nøkkelen.'
+    render()
+  }
 }
 
 function renderEditor() {
