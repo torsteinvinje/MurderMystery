@@ -25,7 +25,7 @@ It contains **two independent games**:
 
 | Game | Where | What it is |
 | --- | --- | --- |
-| **Murder mystery** | `/`, `/host.html`, `/studio.html` | The host starts a party from a mystery in the catalog and gets a 4-character code. Guests join on their phones, receive a private role card (public info, a secret, an alibi), mark suspicion, see evidence photos as the host reveals them, and finally see the murderer. |
+| **Murder mystery** | `/`, `/host.html`, `/studio.html`, `/storskjerm.html` | The host starts a party from a mystery in the catalog and gets a 4-character code. Guests join on their phones, receive a private role card (public info, a secret, an alibi), mark suspicion, see evidence photos as the host reveals them, and finally see the murderer. |
 | **Skjult agenda** | `/skjult-agenda.html` | A separate hidden-identity social-deduction party game with its **own** join code, host and players. Some participants are secret *Sabotører* with objectives; the rest are *Lojale* with tasks and hints. Opt-in and **off by default**. |
 
 Game content is in **Norwegian**; code and comments are in English.
@@ -50,7 +50,7 @@ linter and **no** formatter in this project.
 
 ```
 Browser (static files from Netlify CDN)
-  index.html / host.html / studio.html / konto.html / skjult-agenda.html
+  index.html / host.html / studio.html / konto.html / storskjerm.html / skjult-agenda.html
   └── ES modules in src/  ──── supabase-js ────►  Supabase
                                                    ├── PostgreSQL
                                                    │   ├── RLS: ON, zero policies
@@ -136,9 +136,10 @@ MurderMystery/
 ├── host.html                # Entry: murder-mystery host control
 ├── studio.html              # Entry: mystery authoring ("Verkstedet")
 ├── konto.html               # Entry: host account (login/register/reset)
+├── storskjerm.html          # Entry: big screen (the party on a TV)
 ├── skjult-agenda.html       # Entry: Skjult agenda (separate game)
 │
-├── vite.config.js           # Declares the 5 entry points above
+├── vite.config.js           # Declares the 6 entry points above
 ├── vitest.config.js         # Test runner config
 ├── netlify.toml             # Build command, publish dir, redirects, headers
 ├── package.json             # Scripts and dependencies
@@ -440,6 +441,7 @@ Vite prints a local URL, by default **<http://localhost:5173>**.
 | Murder-mystery host | `http://localhost:5173/host.html` |
 | Mystery authoring | `http://localhost:5173/studio.html` |
 | Host account | `http://localhost:5173/konto.html` |
+| Big screen | `http://localhost:5173/storskjerm.html` |
 | Skjult agenda | `http://localhost:5173/skjult-agenda.html` |
 
 ### Test the main flows
@@ -490,6 +492,7 @@ dist/index.html                  ...
 dist/host.html                   ...
 dist/studio.html                 ...
 dist/konto.html                  ...
+dist/storskjerm.html             ...
 dist/skjult-agenda.html          ...
 dist/assets/...js  .css  .webp  Phosphor-*.woff2
 ✓ built in 3.09s
@@ -666,6 +669,7 @@ Work through this after every production deploy.
 - [ ] `/host.html` lists mysteries with "Klart til å spilles" badges
 - [ ] `/studio.html` loads
 - [ ] `/konto.html` loads
+- [ ] `/storskjerm.html` loads (shows «Logg inn» when logged out, your parties when logged in)
 - [ ] `/skjult-agenda.html` loads (or shows "ikke slått på" when disabled)
 - [ ] `/skjult.html` redirects to `/skjult-agenda.html` (301)
 

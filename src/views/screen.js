@@ -1,0 +1,601 @@
+// Big screen ("storskjerm"): a PC connected to the TV shows the party to the
+// whole room — the crime-scene report, the suspects, the evidence the host has
+// revealed, and finally the reveal. Nobody in the room needs a phone or a code.
+// The host drives everything from their phone (host.html); this page only
+// WATCHES — it has no buttons that change the game.
+//
+// Who it trusts: the host logs in to the SAME account on the PC, and the page
+// lists the games that account owns. But the screen stands in the middle of
+// the room, so the database treats it as a guest: screen_get_game returns only
+// public fields, and the murderer only once the host has pressed the red
+// button. This file never asks for anything else.
+//
+// TVs can't be scrolled, so nothing here scrolls: long texts are shrunk to fit
+// their box by fitText() instead.
+
+import '../styles/main.css'
+import '../styles/screen.css'
+import { rpc } from '../lib/supabase.js'
+import { watchGame } from '../lib/realtime.js'
+import { esc, escMultiline } from '../lib/util.js'
+import { icon, I } from '../lib/icons.js'
+import { topNav, wireTopNav } from '../lib/nav.js'
+import { hero } from '../lib/hero.js'
+import heroScreen from '../assets/mood/parlor.webp'
+import { PHASES, phaseIndex, phaseLabel } from '../lib/phases.js'
+import { getSession, onAuthChange } from '../lib/auth.js'
+
+const app = document.querySelector('#app')
+
+// Which game this PC showed last, so a reload (or a dropped HDMI cable)
+// lands straight back on the party instead of the picker.
+const SAVED_GAME_KEY = 'mm_screen_game'
+
+// A newly revealed clue fills the screen this long, then the board returns.
+// Long enough for the host to read it aloud and the room to argue about it.
+const SPOTLIGHT_MS = 2 * 60 * 1000
+
+const state = {
+  view: 'loading', // 'loading' | 'login' | 'pick' | 'show'
+  error: '',
+  games: [], // screen_list_my_games() for the picker
+  gameId: null,
+  data: null, // screen_get_game(): { game, suspects, polaroids, reveal }
+  stale: false, // the last refresh failed — what's on screen may be old
+  spotlightId: null, // the clue currently filling the screen
+  dramaticReveal: false, // play the "Morderen er …" suspense (only when it lands live)
+  phaseChanged: false, // pulse the phase pill for a moment after a change
+}
+
+let stopWatching = null
+let seenClueIds = null // clue ids already shown; null until the first load
+let lastStatus = null
+let lastPhase = null
+let spotlightTimer = null
+let phaseTimer = null
+let dramaTimer = null
+
+init()
+
+// Supabase fires auth events for the whole lifetime of the page. Logging out
+// on another tab must take the party off the TV; logging in here (e.g. after
+// the session expired) should bring it back.
+onAuthChange((event) => {
+  if (event === 'SIGNED_OUT') {
+    stopWatchingGame()
+    state.view = 'login'
+    render()
+  } else if (event === 'SIGNED_IN' && state.view === 'login') {
+    init()
+  }
+})
+
+async function init() {
+  const session = await getSession()
+  if (!session) {
+    state.view = 'login'
+    render()
+    return
+  }
+
+  const params = new URLSearchParams(location.search)
+  if (!params.has('velg')) {
+    const wanted = params.get('fest') || localStorage.getItem(SAVED_GAME_KEY)
+    if (wanted && (await openGame(wanted))) return
+  }
+  await showPicker()
+}
+
+// --------------------------------------------------------------------------
+// Loading data
+// --------------------------------------------------------------------------
+
+async function showPicker() {
+  stopWatchingGame()
+  state.view = 'pick'
+  try {
+    state.games = await rpc('screen_list_my_games')
+  } catch (err) {
+    state.games = []
+    state.error = err.message
+  }
+  render()
+}
+
+// Open one game on the screen. Returns false (and forgets the saved choice)
+// if this account can't show it — deleted, or someone else's.
+async function openGame(gameId) {
+  try {
+    const data = await rpc('screen_get_game', { p_game_id: gameId })
+    state.gameId = gameId
+    state.error = ''
+    localStorage.setItem(SAVED_GAME_KEY, gameId)
+    seenClueIds = null
+    applyData(data)
+    state.view = 'show'
+    startWatchingGame()
+    keepScreenAwake()
+    render()
+    return true
+  } catch (err) {
+    localStorage.removeItem(SAVED_GAME_KEY)
+    state.error = err.message
+    return false
+  }
+}
+
+function startWatchingGame() {
+  stopWatchingGame()
+  stopWatching = watchGame(state.gameId, refresh)
+}
+
+function stopWatchingGame() {
+  if (stopWatching) stopWatching()
+  stopWatching = null
+}
+
+// Realtime only says "something changed"; fetch the whole picture again.
+async function refresh() {
+  if (state.view !== 'show') return
+  try {
+    const data = await rpc('screen_get_game', { p_game_id: state.gameId })
+    const unchanged = !state.stale && JSON.stringify(data) === JSON.stringify(state.data)
+    applyData(data)
+    // The 20-second safety poll usually brings nothing new. Redrawing anyway
+    // would restart animations and flicker images on the TV, so don't.
+    if (!unchanged) render()
+  } catch (err) {
+    if (/Fant ikke festen|Ikke innlogget/.test(err.message)) {
+      // The game is gone from this account. Back to the picker.
+      localStorage.removeItem(SAVED_GAME_KEY)
+      state.error = err.message
+      await showPicker()
+      return
+    }
+    // Probably the network. Keep showing the last good state, but say so.
+    state.stale = true
+    render()
+  }
+}
+
+// Take in a fresh payload and work out what just HAPPENED: a newly revealed
+// clue gets the spotlight, a phase change pulses, the reveal gets its drama.
+function applyData(data) {
+  const first = seenClueIds === null
+  const clueIds = data.polaroids.map((p) => p.id)
+
+  if (first) {
+    // On the first load everything is "old news" — a reload mid-party must
+    // not throw the last clue back over the whole screen.
+    seenClueIds = new Set(clueIds)
+  } else {
+    const fresh = data.polaroids.filter((p) => !seenClueIds.has(p.id))
+    // Forget clues the host hid again, so re-revealing one spotlights it again.
+    seenClueIds = new Set(clueIds)
+    if (fresh.length > 0) openSpotlight(fresh[fresh.length - 1].id)
+  }
+  if (state.spotlightId && !clueIds.includes(state.spotlightId)) closeSpotlight({ redraw: false })
+
+  const { status, phase } = data.game
+  if (!first && status === 'revealed' && lastStatus !== 'revealed') {
+    closeSpotlight({ redraw: false })
+    state.dramaticReveal = true
+    clearTimeout(dramaTimer)
+    // After the animation has played, later redraws show the final state.
+    dramaTimer = setTimeout(() => { state.dramaticReveal = false }, 8000)
+  }
+  if (!first && phase !== lastPhase) {
+    state.phaseChanged = true
+    clearTimeout(phaseTimer)
+    phaseTimer = setTimeout(() => { state.phaseChanged = false }, 6000)
+  }
+  lastStatus = status
+  lastPhase = phase
+
+  state.data = data
+  state.stale = false
+}
+
+// --------------------------------------------------------------------------
+// Spotlight: one clue, full screen
+// --------------------------------------------------------------------------
+
+function openSpotlight(clueId) {
+  state.spotlightId = clueId
+  clearTimeout(spotlightTimer)
+  spotlightTimer = setTimeout(() => closeSpotlight(), SPOTLIGHT_MS)
+}
+
+function closeSpotlight({ redraw = true } = {}) {
+  clearTimeout(spotlightTimer)
+  if (!state.spotlightId) return
+  state.spotlightId = null
+  if (redraw) render()
+}
+
+// --------------------------------------------------------------------------
+// Rendering
+// --------------------------------------------------------------------------
+
+// Long texts arrive with blank lines between paragraphs. Real <p> elements
+// (instead of <br><br>) keep the spacing even and let the two-column reveal
+// break cleanly between paragraphs. Single line breaks stay as <br>.
+function paragraphs(text) {
+  return String(text ?? '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escMultiline(p)}</p>`)
+    .join('')
+}
+
+function render() {
+  document.body.classList.toggle('screen-mode', state.view === 'show')
+
+  if (state.view === 'loading') {
+    app.innerHTML = `<div class="sheet"><p class="notice">Kobler til storskjermen …</p></div>`
+  } else if (state.view === 'login') {
+    renderLogin()
+  } else if (state.view === 'pick') {
+    renderPicker()
+  } else {
+    renderShow()
+  }
+}
+
+function renderLogin() {
+  app.innerHTML = `
+    <div class="sheet">
+      ${topNav({ active: 'skjerm' })}
+      ${hero({
+        image: heroScreen,
+        context: 'Storskjerm',
+        title: 'Vis festen på TV-en',
+        lede: 'Logg inn på vertskontoen din på denne PC-en, så dukker festene dine opp her.',
+      })}
+      <div class="card">
+        <p class="kicker">${icon(I.screen, { lead: true })}Slik gjør du</p>
+        <ol class="screen-steps">
+          <li>Start festen fra telefonen mens du er logget inn på kontoen din.</li>
+          <li>Logg inn på den samme kontoen her på PC-en.</li>
+          <li>Velg festen, trykk «Fullskjerm», og styr resten fra telefonen.</li>
+        </ol>
+        <a class="nav-cta" href="/konto.html?next=${encodeURIComponent('/storskjerm.html')}">${icon(I.login, { lead: true })}Logg inn</a>
+      </div>
+    </div>`
+  wireTopNav(app)
+}
+
+function renderPicker() {
+  const cards = state.games
+    .map((g) => {
+      const when = new Date(g.created_at).toLocaleString('nb-NO', { dateStyle: 'medium', timeStyle: 'short' })
+      const solved = g.status === 'revealed'
+      return `
+        <a class="mystery-card game-pick" href="/storskjerm.html?fest=${encodeURIComponent(g.id)}">
+          <div class="title-row">
+            <strong>${esc(g.title)}</strong>
+            <span class="badge${solved ? ' red' : ''}">${solved ? 'Oppklart' : esc(phaseLabel(g.phase))}</span>
+          </div>
+          <p class="meta">${icon(I.code, { lead: true })}Festkode ${esc(g.code)} · startet ${esc(when)}</p>
+        </a>`
+    })
+    .join('')
+
+  app.innerHTML = `
+    <div class="sheet">
+      ${topNav({ active: 'skjerm' })}
+      ${hero({
+        image: heroScreen,
+        context: 'Storskjerm',
+        title: 'Hvilken fest skal på skjermen?',
+        lede: 'Skjermen viser bare det alle i rommet får se. Hemmeligheter vises aldri, og morderen først når du trykker på den røde knappen.',
+      })}
+      ${state.error ? `<p class="error">${icon(I.error, { lead: true })}${esc(state.error)}</p>` : ''}
+      ${
+        cards ||
+        `<div class="card">
+           <p class="kicker">${icon(I.screen, { lead: true })}Ingen fester på kontoen din ennå</p>
+           <p>Start festen fra telefonen mens du er logget inn, så dukker den opp her.
+           Startet du den uten å være innlogget? Logg inn på telefonen, åpne
+           vertskontrollen og trykk «Koble festen til kontoen min» under Regi.</p>
+         </div>`
+      }
+      <footer class="app-footer"><span>MurderMystery · Storskjerm</span></footer>
+    </div>`
+  wireTopNav(app)
+}
+
+function renderShow() {
+  const { game, suspects, polaroids, reveal } = state.data
+  const phase = PHASES[phaseIndex(game.phase)]
+
+  // What fills the screen. The crime-scene report waits until "Rollene deles
+  // ut": during "Velkommen" guests are still arriving and the victim is still
+  // alive (in our parties he dies in front of everyone), so the TV must not
+  // announce the death before it happens.
+  let main
+  const welcome = !reveal && game.phase === 'velkommen'
+  if (reveal) main = renderReveal(reveal)
+  else if (welcome) main = renderWelcome(game)
+  else if (game.phase === 'roller') main = renderIntro(game)
+  else if (game.phase === 'avsloring') main = renderTeaser()
+  else main = renderBoard(suspects, polaroids)
+
+  const fullscreen = Boolean(document.fullscreenElement)
+  app.innerHTML = `
+    <div class="screen">
+      <header class="screen-bar">
+        <span class="screen-brand">${icon(I.brand, { lead: true })}MurderMystery</span>
+        ${welcome ? '<span class="screen-spacer"></span>' : `<h1 class="screen-title">${esc(game.title)}</h1>`}
+        <div class="screen-phase${state.phaseChanged ? ' changed' : ''}">
+          <span class="pill">${esc(reveal ? 'Saken er oppklart' : phase.label)}</span>
+          ${!reveal && phase.screen ? `<span class="line">${esc(phase.screen)}</span>` : ''}
+        </div>
+      </header>
+
+      <main class="screen-main">${main}</main>
+
+      ${state.stale ? `<div class="screen-stale" role="status">${icon(I.warn, { lead: true })}Mistet kontakten — viser siste kjente status</div>` : ''}
+
+      <div class="screen-controls">
+        <button type="button" class="btn-quiet" id="fullscreen-btn">
+          ${fullscreen ? `${icon(I.exitFullscreen, { lead: true })}Avslutt fullskjerm` : `${icon(I.fullscreen, { lead: true })}Fullskjerm`}
+        </button>
+        <a class="btn-quiet screen-link" href="/storskjerm.html?velg">${icon(I.swap, { lead: true })}Bytt fest</a>
+      </div>
+
+      ${state.spotlightId ? renderSpotlight(polaroids) : ''}
+    </div>`
+
+  wireShow()
+  requestAnimationFrame(fitAll)
+}
+
+// Phase 1: guests arriving. Just the title, over the mood image.
+function renderWelcome(game) {
+  return `
+    <section class="screen-welcome" style="background-image:url(${heroScreen})">
+      <div class="welcome-content">
+        <p class="kicker">Kveldens mysterium</p>
+        <p class="welcome-title">${esc(game.title)}</p>
+      </div>
+    </section>`
+}
+
+// Phase 2: the crime-scene report, big, while the host reads it aloud.
+function renderIntro(game) {
+  return `
+    <section class="screen-intro">
+      <p class="kicker">${icon(I.briefing, { lead: true })}Åstedsrapport</p>
+      <div class="intro-text">${paragraphs(game.intro)}</div>
+    </section>`
+}
+
+// Just before the red button: a held breath.
+function renderTeaser() {
+  return `
+    <section class="screen-teaser">
+      <p class="big">Sannhetens øyeblikk …</p>
+      <p class="sub">Hvem av dem er morderen?</p>
+    </section>`
+}
+
+// The working view for most of the evening: every suspect's public card, and
+// (once there are any) the clues so far, newest on top.
+function renderBoard(suspects, polaroids) {
+  const withClues = polaroids.length > 0
+  const { cols, rows } = galleryGrid(suspects.length, withClues)
+
+  const tiles = suspects
+    .map(
+      (s) => `
+      <article class="suspect-tile">
+        <h2 class="name">${esc(s.name)}</h2>
+        ${s.tagline ? `<p class="tag">${esc(s.tagline)}</p>` : ''}
+        ${s.public_info ? `<p class="info">${escMultiline(s.public_info)}</p>` : ''}
+      </article>`
+    )
+    .join('')
+
+  return `
+    <section class="screen-board${withClues ? ' with-clues' : ''}">
+      ${
+        suspects.length > 0
+          ? `<div class="gallery" style="--cols:${cols};--rows:${rows}">${tiles}</div>`
+          : `<p class="notice">Ingen mistenkte i denne festen.</p>`
+      }
+      ${withClues ? renderClueRail(polaroids) : ''}
+    </section>`
+}
+
+// How many columns/rows the suspect tiles get, so they fill the screen with
+// as few empty slots as possible (an empty slot is wasted text size).
+// Tuned for a 16:9 TV; the clue rail takes about a third of the width.
+function galleryGrid(count, withClues) {
+  const table = withClues
+    ? [[4, 2], [6, 3], [8, 4], [10, 5], [12, 4], [15, 5], [Infinity, 6]]
+    : [[2, 2], [4, 2], [6, 3], [8, 4], [10, 5], [12, 4], [15, 5], [Infinity, 6]]
+  const cols = table.find(([max]) => count <= max)[1]
+  return { cols, rows: Math.max(1, Math.ceil(count / cols)) }
+}
+
+function renderClueRail(polaroids) {
+  const numbered = polaroids.map((p, i) => ({ ...p, num: i + 1 }))
+  const latest = numbered[numbered.length - 1]
+  const older = numbered.slice(0, -1).reverse()
+
+  return `
+    <aside class="clue-rail">
+      <article class="clue-latest" data-clue="${esc(latest.id)}">
+        ${latest.image_url ? `<img src="${esc(latest.image_url)}" alt="${esc(latest.title)}" />` : ''}
+        <p class="num">${icon(I.evidence, { lead: true })}Bevis ${latest.num} — siste nytt</p>
+        <h2>${esc(latest.title)}</h2>
+        <div class="caption">${paragraphs(latest.caption)}</div>
+      </article>
+      ${
+        older.length > 0
+          ? `<ol class="clue-older">
+              ${older
+                .map((p) => `<li data-clue="${esc(p.id)}"><span class="n">${p.num}</span>${esc(p.title)}</li>`)
+                .join('')}
+            </ol>`
+          : ''
+      }
+    </aside>`
+}
+
+function renderSpotlight(polaroids) {
+  const index = polaroids.findIndex((p) => p.id === state.spotlightId)
+  if (index === -1) return ''
+  const clue = polaroids[index]
+  return `
+    <div class="spotlight" id="spotlight" role="dialog" aria-label="Bevis ${index + 1}: ${esc(clue.title)}">
+      <article class="spotlight-card${clue.image_url ? ' has-image' : ''}">
+        ${clue.image_url ? `<img src="${esc(clue.image_url)}" alt="${esc(clue.title)}" />` : ''}
+        <div class="spotlight-text">
+          <p class="kicker">${icon(I.evidence, { lead: true })}Bevis ${index + 1}</p>
+          <h2>${esc(clue.title)}</h2>
+          <div class="caption">${paragraphs(clue.caption)}</div>
+        </div>
+      </article>
+      <p class="spotlight-hint">Lukkes av seg selv om litt · klikk for å lukke nå</p>
+    </div>`
+}
+
+function renderReveal(reveal) {
+  return `
+    <section class="screen-reveal${state.dramaticReveal ? ' dramatic' : ''}">
+      <p class="kicker">${icon(I.reveal, { lead: true })}Morderen er …</p>
+      <p class="killer-name">${esc(reveal.killer?.name ?? '')}</p>
+      ${reveal.killer?.tagline ? `<p class="killer-tag">${esc(reveal.killer.tagline)}</p>` : ''}
+      <div class="resolution">${paragraphs(reveal.resolution)}</div>
+    </section>`
+}
+
+function wireShow() {
+  app.querySelector('#fullscreen-btn')?.addEventListener('click', toggleFullscreen)
+  app.querySelector('#spotlight')?.addEventListener('click', () => closeSpotlight())
+  // Whoever sits at the PC can bring an older clue back up by clicking it.
+  app.querySelectorAll('[data-clue]').forEach((el) =>
+    el.addEventListener('click', () => {
+      openSpotlight(el.dataset.clue)
+      render()
+    })
+  )
+  // An image changes how much room the text next to it has.
+  app.querySelectorAll('.screen img').forEach((img) => img.addEventListener('load', fitAll, { once: true }))
+}
+
+// --------------------------------------------------------------------------
+// Fitting text to a TV
+// --------------------------------------------------------------------------
+
+// Does this box show all of its content, without clipping?
+const fitsBox = (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+
+// Find the largest font size (in px, between min and max) at which the box
+// still fits. Binary search: about eight layouts, however long the text.
+// `fits` lets one font size govern a group (the gallery's tiles).
+function fitText(el, { min, max, fits = () => fitsBox(el) }) {
+  if (!el) return
+  el.style.fontSize = `${max}px`
+  if (fits()) return
+  let lo = min
+  let hi = max
+  while (hi - lo > 0.5) {
+    const mid = (lo + hi) / 2
+    el.style.fontSize = `${mid}px`
+    if (fits()) lo = mid
+    else hi = mid
+  }
+  el.style.fontSize = `${lo}px`
+}
+
+// Sizes are fractions of the screen height, so the same page works on a
+// 4K TV, a 1080p projector and a laptop screen.
+function fitAll() {
+  if (state.view !== 'show') return
+  const vh = window.innerHeight / 100
+
+  fitText(app.querySelector('.intro-text'), { min: 1.6 * vh, max: 5.4 * vh })
+  fitText(app.querySelector('.resolution'), { min: 1.4 * vh, max: 4.2 * vh })
+  fitText(app.querySelector('.clue-latest .caption'), { min: 1.3 * vh, max: 3.2 * vh })
+  fitText(app.querySelector('.spotlight-text .caption'), { min: 1.8 * vh, max: 5.2 * vh })
+
+  // One shared size for every suspect tile, so the board looks even.
+  const gallery = app.querySelector('.gallery')
+  if (gallery) {
+    fitText(gallery, {
+      min: 1.1 * vh,
+      max: 3.4 * vh,
+      fits: () => [...gallery.children].every(fitsBox),
+    })
+  }
+}
+
+let resizeTimer = null
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(fitAll, 150)
+})
+document.fonts?.ready.then(fitAll)
+
+// --------------------------------------------------------------------------
+// Being a good TV: full screen, no cursor, no screensaver
+// --------------------------------------------------------------------------
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.()
+  else document.documentElement.requestFullscreen?.().catch(() => {})
+}
+
+// The button label flips, and the available space changes.
+document.addEventListener('fullscreenchange', () => {
+  if (state.view === 'show') render()
+})
+
+// Keyboard for whoever sits at the PC: F = full screen, 1–9 = show that clue,
+// space or Enter = close the clue. (Esc is taken by the browser in full screen.)
+document.addEventListener('keydown', (e) => {
+  if (state.view !== 'show' || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key === 'f' || e.key === 'F') {
+    toggleFullscreen()
+  } else if (/^[1-9]$/.test(e.key)) {
+    const clue = state.data.polaroids[Number(e.key) - 1]
+    if (clue) {
+      openSpotlight(clue.id)
+      render()
+    }
+  } else if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') && state.spotlightId) {
+    e.preventDefault()
+    closeSpotlight()
+  }
+})
+
+// Hide the mouse pointer (and the two small buttons) when the mouse is idle.
+let idleTimer = null
+function wakeUp() {
+  document.body.classList.remove('screen-idle')
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => document.body.classList.add('screen-idle'), 3000)
+}
+document.addEventListener('mousemove', wakeUp)
+wakeUp()
+
+// Ask the PC not to dim or sleep for the evening (Chrome/Edge support this;
+// elsewhere it quietly does nothing — set the power plan to be safe).
+let wakeLock = null
+async function keepScreenAwake() {
+  if (wakeLock || !('wakeLock' in navigator)) return
+  try {
+    wakeLock = await navigator.wakeLock.request('screen')
+    wakeLock.addEventListener('release', () => { wakeLock = null })
+  } catch {
+    /* not allowed right now — fine */
+  }
+}
+// The lock is dropped whenever the tab is hidden; take it again on return.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.view === 'show') keepScreenAwake()
+})

@@ -1,0 +1,460 @@
+/* ==========================================================================
+   Big screen (storskjerm.html) — the party on a TV.
+
+   Same look as the rest of the app (light canvas, white cards, crime-red
+   accent), scaled for a room instead of a hand. Every size is in vh/vw so
+   one page works on a 4K TV, a 1080p projector and a laptop. Nothing scrolls
+   — nobody can scroll a TV — so long texts are shrunk to fit by fitText()
+   in src/views/screen.js; the boxes here just say how big each one is.
+
+   The picker and login screens are ordinary pages and use main.css only.
+   ========================================================================== */
+
+/* --- Picker (an ordinary page) --------------------------------------------- */
+
+a.mystery-card.game-pick {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+a.mystery-card.game-pick:hover { border-color: var(--accent); }
+a.mystery-card.game-pick:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.screen-steps { margin: 6px 0 16px; padding-left: 1.3em; }
+.screen-steps li { margin: 4px 0; }
+
+/* --- The TV layout ------------------------------------------------------------ */
+
+body.screen-mode {
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.screen {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+  padding: 2.2vh 2.2vw;
+}
+
+/* Top bar: brand, the mystery's title, and the current phase. */
+.screen-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.6vw;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.4vh 1.6vw;
+}
+.screen-brand {
+  font-size: 1.8vh;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.screen-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 3.8vh;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screen-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5vh;
+  text-align: right;
+  max-width: 42vw;
+}
+.screen-phase .pill {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.5vh 1.2vw;
+  font-size: 2.1vh;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.screen-phase .line { font-size: 1.9vh; color: var(--text-muted); }
+.screen-phase.changed .pill { animation: phase-pulse 1.2s ease-out 3; }
+
+@keyframes phase-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(194, 36, 50, 0.55); }
+  100% { box-shadow: 0 0 0 2vh rgba(194, 36, 50, 0); }
+}
+
+.screen-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.screen-main > * { flex: 1; min-width: 0; }
+
+.screen-spacer { flex: 1; }
+
+/* --- Phase 1: guests arriving — the title over the mood image ------------- */
+
+.screen-welcome {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background-color: #1d2027;
+  background-size: cover;
+  background-position: center;
+  box-shadow: var(--shadow);
+}
+/* Same scrim idea as the .hero banner in main.css: dark at the bottom, so
+   white type stays readable on any image. */
+.screen-welcome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(14, 16, 21, 0.1) 0%, rgba(14, 16, 21, 0.82) 100%);
+}
+.welcome-content {
+  position: relative;
+  z-index: 1;
+  padding: 6vh 5vw;
+  color: #fff;
+}
+.welcome-content .kicker {
+  margin: 0;
+  font-size: 2.6vh;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+.welcome-title {
+  margin: 1vh 0 0;
+  font-size: 13vh;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-shadow: 0 0.4vh 3vh rgba(0, 0, 0, 0.45);
+}
+
+/* --- Phase 2: the crime-scene report -------------------------------------- */
+
+.screen-intro {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 0.8vh solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 4vh 5vw;
+}
+.screen-intro .kicker,
+.clue-latest .num,
+.spotlight-text .kicker,
+.screen-reveal .kicker {
+  margin: 0;
+  font-size: 2.2vh;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.intro-text {
+  flex: 1;
+  min-height: 0;
+  margin-top: 2vh;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+/* --- Just before the reveal ----------------------------------------------- */
+
+.screen-teaser {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.screen-teaser .big {
+  margin: 0;
+  font-size: 10vh;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.screen-teaser .sub { margin: 2vh 0 0; font-size: 3.4vh; color: var(--text-muted); }
+
+/* --- The board: suspects + clues --------------------------------------------- */
+
+.screen-board {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.6vw;
+}
+.screen-board.with-clues { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+
+/* --cols/--rows come from galleryGrid() in screen.js; the font size from
+   fitText(). Everything in a tile is in em, so one number scales it all. */
+.gallery {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: 1.6vh 1.2vw;
+}
+.suspect-tile {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 0.9em 1em;
+}
+.suspect-tile .name {
+  margin: 0;
+  font-size: 1.5em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+}
+.suspect-tile .tag {
+  margin: 0.15em 0 0.5em;
+  font-size: 0.95em;
+  font-weight: 700;
+  color: var(--accent);
+}
+.suspect-tile .info { margin: 0; line-height: 1.4; }
+
+/* The clue rail: the newest clue in full, older ones as a numbered list. */
+.clue-rail {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4vh;
+}
+.clue-latest {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 0.7vh solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 2vh 1.5vw;
+  cursor: pointer;
+}
+.clue-latest img {
+  max-height: 28vh;
+  width: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: #22262e;
+  margin-bottom: 1.4vh;
+}
+.clue-latest h2 { margin: 0.6vh 0 1.2vh; font-size: 3.2vh; line-height: 1.15; }
+.clue-latest .caption { flex: 1; min-height: 0; overflow: hidden; line-height: 1.45; }
+
+.clue-older {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8vh;
+}
+.clue-older li {
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1vh 1vw;
+  font-size: 2vh;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clue-older .n {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 3.4vh;
+  height: 3.4vh;
+  margin-right: 0.8vw;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 800;
+}
+
+/* --- Spotlight: a new clue fills the screen ---------------------------------- */
+
+.spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4vh;
+  padding: 4vh 4vw 2.4vh;
+  background: rgba(23, 26, 32, 0.6);
+  animation: spotlight-in 0.45s ease-out;
+  cursor: pointer;
+}
+.spotlight-card {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--surface);
+  border-top: 1vh solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 2vh 6vh rgba(0, 0, 0, 0.35);
+}
+.spotlight-card.has-image { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.spotlight-card img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #22262e;
+}
+.spotlight-text {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5vh 4vw;
+}
+.spotlight-text h2 { margin: 1.2vh 0 2.4vh; font-size: 7vh; line-height: 1.08; letter-spacing: -0.02em; }
+.spotlight-text .caption { flex: 1; min-height: 0; overflow: hidden; line-height: 1.45; }
+.spotlight-hint { margin: 0; text-align: center; font-size: 1.7vh; color: rgba(255, 255, 255, 0.85); }
+
+@keyframes spotlight-in {
+  from { opacity: 0; transform: scale(1.02); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --- The reveal ------------------------------------------------------------------ */
+
+.screen-reveal {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 1.2vh solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 3.4vh 4vw;
+}
+.screen-reveal .killer-name {
+  margin: 1vh 0 0.4vh;
+  font-size: 11vh;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  color: var(--accent);
+}
+.screen-reveal .killer-tag { margin: 0 0 2.4vh; font-size: 3.2vh; color: var(--text-muted); }
+.screen-reveal .resolution {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+  line-height: 1.5;
+  columns: 2;
+  column-gap: 3.5vw;
+}
+
+/* When the reveal lands live: a beat of suspense before the name. */
+.screen-reveal.dramatic .killer-name,
+.screen-reveal.dramatic .killer-tag { animation: reveal-in 1.2s ease-out 2.4s both; }
+.screen-reveal.dramatic .resolution { animation: reveal-in 1s ease-out 4.2s both; }
+
+@keyframes reveal-in {
+  from { opacity: 0; transform: translateY(1.5vh) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Paragraphs in the long texts (built by paragraphs() in screen.js). Spacing
+   is in em so it scales with whatever size fitText() lands on. */
+.intro-text p,
+.screen .caption p,
+.screen-reveal .resolution p { margin: 0 0 0.75em; }
+.intro-text p:last-child,
+.screen .caption p:last-child,
+.screen-reveal .resolution p:last-child { margin-bottom: 0; }
+/* Never split a paragraph across the two reveal columns. */
+.screen-reveal .resolution p { break-inside: avoid; }
+
+/* --- Chrome: connection warning and the two small buttons ------------------------ */
+
+.screen-stale {
+  position: fixed;
+  top: 1.2vh;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.7vh 1.4vw;
+  font-size: 1.8vh;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
+.screen-controls {
+  position: fixed;
+  right: 1.4vw;
+  bottom: 1.4vh;
+  z-index: 50;
+  display: flex;
+  gap: 8px;
+  transition: opacity 0.3s;
+}
+.screen-controls .btn-quiet { margin: 0; }
+.screen-link {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Mouse idle for a few seconds: hide the pointer and the buttons. */
+body.screen-idle,
+body.screen-idle * { cursor: none !important; }
+body.screen-idle .screen-controls { opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight,
+  .screen-phase.changed .pill,
+  .screen-reveal.dramatic .killer-name,
+  .screen-reveal.dramatic .killer-tag,
+  .screen-reveal.dramatic .resolution { animation: none; }
+}

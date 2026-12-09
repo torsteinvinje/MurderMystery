@@ -63,6 +63,13 @@ export const I = {
   show: 'eye',
   hide: 'eye-slash',
 
+  // big screen (storskjerm)
+  screen: 'monitor',
+  fullscreen: 'arrows-out',
+  exitFullscreen: 'arrows-in',
+  swap: 'arrows-left-right',
+  link: 'link-simple',
+
   // host tabs
   tabRegi: 'list-checks',
   tabPlayers: 'users',

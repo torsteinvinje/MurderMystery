@@ -9,7 +9,7 @@ import { esc } from './util.js'
 import { currentAccount } from './auth.js'
 import { SABOTEUR_GAME_ENABLED } from './flags.js'
 
-// active: 'host' | 'studio' | 'player' | 'konto' | 'skjult' — current page.
+// active: 'host' | 'studio' | 'player' | 'skjerm' | 'konto' | 'skjult' — current page.
 // newFestInPage: when true, the CTA is an in-page button (host dashboard,
 //   where starting a new party ends the current one) instead of a plain link.
 // cta: pass false to drop the "Start ny fest" button. Used on the Skjult
@@ -39,6 +39,7 @@ export function topNav({ active = '', newFestInPage = false, cta: showCta = true
         ${link('/host.html', 'host', I.host, 'Vertskontroll')}
         ${link('/studio.html', 'studio', I.studio, 'Verkstedet')}
         ${link('/', 'player', I.guests, 'Til festen')}
+        ${link('/storskjerm.html', 'skjerm', I.screen, 'Storskjerm')}
         ${SABOTEUR_GAME_ENABLED ? link('/skjult-agenda.html', 'skjult', I.saboteur, 'Skjult agenda') : ''}
         ${cta}
         <span id="nav-account" class="nav-account-slot">${link('/konto.html', 'konto', I.account, 'Konto')}</span>

@@ -26,8 +26,9 @@
 #
 # TO ENFORCE IT (do this once you've checked a deploy preview):
 #   1. Open every page on a deploy preview: /, /host.html, /studio.html,
-#      /konto.html, /skjult-agenda.html. Create a party, join it, reveal
-#      evidence — that exercises REST, Realtime and image loading.
+#      /konto.html, /storskjerm.html, /skjult-agenda.html. Create a party,
+#      join it, reveal evidence — that exercises REST, Realtime and image
+#      loading.
 #   2. Watch DevTools → Console for "Content Security Policy" reports.
 #   3. If there are none, rename the header below:
 #        Content-Security-Policy-Report-Only  ->  Content-Security-Policy

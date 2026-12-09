@@ -13,6 +13,8 @@ Sider:
 - **`/studio.html`** — verkstedet: lag egne mysterier med egne mistenkte,
   egen morder og egne bevis (alt lagres i Supabase)
 - **`/konto.html`** — vertskonto: registrering, innlogging, glemt passord
+- **`/storskjerm.html`** — storskjermen: vis festen på en TV, styrt fra
+  vertens telefon, uten at gjestene trenger å logge inn (se eget avsnitt)
 - **`/skjult.html`** — «Skjult agenda»: et **eget selskapsspill** med hemmelige
   roller, helt uavhengig av mordmysteriene (valgfritt, av som standard —
   se eget avsnitt lenger nede)
@@ -95,6 +97,39 @@ bekreftelses-/gjenopprettingstokens håndteres av Supabase — aldri av appen.
    SendGrid). Ikke bruk Supabases innebygde test-e-post i produksjon.
 4. **Email Templates** (norsk): «Bekreft e-postadressen din», «Tilbakestill
    passordet ditt», og «Bekreft endring av e-postadresse».
+
+## Storskjerm — festen på TV-en
+
+For fester der ingen av gjestene skal logge inn: verten styrer alt fra
+telefonen, og en PC koblet til TV-en viser det hele rommet skal se.
+
+1. Logg inn på kontoen din på telefonen, og start festen derfra (da knyttes
+   den til kontoen). Startet du den uten å være innlogget: logg inn, åpne
+   vertskontrollen og trykk «Koble festen til kontoen min» under Regi.
+2. Logg inn på **samme konto** på PC-en og åpne `/storskjerm.html`. Velg
+   festen og trykk «Fullskjerm».
+3. Resten styres fra telefonen. Skjermen følger med av seg selv:
+
+| Fase på telefonen | På TV-en |
+| --- | --- |
+| Velkommen | Bare tittelen (offeret lever ennå — ingen spoilere) |
+| Rollene deles ut | Åstedsrapporten, stort — les den høyt |
+| Etterforskningen, Ledetrådene, Forhøret, Siste mistanke | De mistenkte («Dette vet alle») og bevisene så langt |
+| Avsløringen | «Sannhetens øyeblikk …» |
+| Den røde knappen | Morderen og hele oppklaringen |
+
+Et bevis du avslører, fyller hele skjermen i to minutter (klikk for å lukke
+før). Den som sitter ved PC-en kan trykke F for fullskjerm og 1–9 for å vise
+et tidligere bevis igjen. Musepekeren skjules av seg selv, og skjermen ber
+PC-en om ikke å gå i dvale (Chrome/Edge).
+
+**Hemmelighold:** storskjermen er innlogget som verten, men står midt i
+rommet — så den behandles som en gjest. `screen_get_game` gir bare navn,
+beskrivelse og «Dette vet alle», og bare bevis som er avslørt. Hemmeligheter
+og alibier vises aldri, og morderen og oppklaringen følger først med når
+festen har status `revealed` (samme port som `get_reveal`). Skjermen kaller
+aldri vertsfunksjonene. Se `supabase/migrations/00025_storskjerm.sql` og
+testene i `tests/murder-mystery-secrecy.test.js`.
 
 ## Skjult agenda — eget selskapsspill (AV som standard)
 

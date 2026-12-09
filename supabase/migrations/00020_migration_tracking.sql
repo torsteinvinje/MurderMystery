@@ -75,7 +75,8 @@ declare
     '00021_everyone_votes',
     '00022_publish_missions',
     '00023_scoring_loop',
-    '00024_plan_ahead'
+    '00024_plan_ahead',
+    '00025_storskjerm'
   ];
   v_version text;
 begin
