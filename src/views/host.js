@@ -369,8 +369,9 @@ function renderRegi() {
 
   return `
     <h2>${icon(I.tabRegi, { lead: true })}Kveldens regi</h2>
-    <p class="lede">Spillernes skjermer følger fasen du velger her — de oppdateres i
-    samme øyeblikk du bytter.</p>
+    <p class="lede">Gjestenes telefoner og storskjermen følger fasen du velger her —
+    de oppdateres i samme øyeblikk du bytter.</p>
+    ${renderScreenCard()}
     ${
       runbook
         ? `<details class="editor">
@@ -383,6 +384,26 @@ function renderRegi() {
     <details class="editor">
       <summary>${icon(I.briefing, { lead: true })}Åstedsrapporten (les høyt i fase 1)</summary>
       <div class="card"><p>${escMultiline(state.game.intro)}</p></div>
+    </details>`
+}
+
+// The big screen (storskjerm.html) finds this party through the host's account.
+// A party started while logged in is already linked; the button covers one
+// started logged out — log in on the phone, tap, done. It is safe to tap
+// again: linking an already-linked party changes nothing.
+function renderScreenCard() {
+  return `
+    <details class="editor">
+      <summary>${icon(I.screen, { lead: true })}Storskjerm — vis festen på en TV</summary>
+      <div class="card">
+        <p>Logg inn på kontoen din på PC-en som står koblet til TV-en, og åpne
+        <strong>${esc(location.origin)}/storskjerm.html</strong>. Der viser den
+        åstedsrapporten, de mistenkte og bevisene du avslører — aldri
+        hemmeligheter, og aldri morderen før du trykker på den røde knappen.</p>
+        <p class="hint">Ser du ikke festen på PC-en? Logg inn på kontoen din på
+        denne telefonen også, og trykk:</p>
+        <button class="btn-quiet" id="link-screen-btn">${icon(I.link, { lead: true })}Koble festen til kontoen min</button>
+      </div>
     </details>`
 }
 
@@ -591,6 +612,14 @@ function wireTabEvents() {
   app.querySelectorAll('[data-phase]').forEach((btn) =>
     btn.addEventListener('click', () => hostAction('host_set_phase', { p_phase: btn.dataset.phase }))
   )
+
+  // Regi: make sure the big screen can find this party.
+  const linkScreenBtn = app.querySelector('#link-screen-btn')
+  if (linkScreenBtn) {
+    linkScreenBtn.addEventListener('click', () =>
+      hostAction('host_link_game_to_account', {}, 'Klar — åpne storskjermen på PC-en')
+    )
+  }
 
   // Spillere: assign roles.
   app.querySelectorAll('[data-assign]').forEach((select) =>
