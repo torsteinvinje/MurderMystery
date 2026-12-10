@@ -27,9 +27,11 @@ import { getSession, onAuthChange } from '../lib/auth.js'
 
 const app = document.querySelector('#app')
 
-// Which game this PC showed last, so a reload (or a dropped HDMI cable)
-// lands straight back on the party instead of the picker.
-const SAVED_GAME_KEY = 'mm_screen_game'
+// Which party to show. By default the screen FOLLOWS THE NEWEST party on the
+// account: when the host taps «Start ny fest» on the phone, the TV switches
+// to it by itself (within one poll, ~20 s) — no fiddling with the PC, and no
+// risk of showing an old copy of the mystery. Picking a party by hand in
+// «Bytt fest» (?fest=<id>) pins that one instead.
 
 // A newly revealed clue fills the screen this long, then the board returns.
 // Long enough for the host to read it aloud and the room to argue about it.
@@ -38,6 +40,7 @@ const SPOTLIGHT_MS = 2 * 60 * 1000
 const state = {
   view: 'loading', // 'loading' | 'login' | 'pick' | 'show'
   error: '',
+  followNewest: true, // false when a party was picked by hand
   games: [], // screen_list_my_games() for the picker
   gameId: null,
   data: null, // screen_get_game(): { game, suspects, polaroids, reveal }
@@ -79,11 +82,25 @@ async function init() {
   }
 
   const params = new URLSearchParams(location.search)
-  if (!params.has('velg')) {
-    const wanted = params.get('fest') || localStorage.getItem(SAVED_GAME_KEY)
-    if (wanted && (await openGame(wanted))) return
+  if (params.has('velg')) {
+    await showPicker()
+    return
   }
+  const pinned = params.get('fest')
+  state.followNewest = !pinned
+  const wanted = pinned || (await newestGameId())
+  if (wanted && (await openGame(wanted))) return
   await showPicker()
+}
+
+// The most recently started party on this account (the list is newest first).
+async function newestGameId() {
+  try {
+    const games = await rpc('screen_list_my_games')
+    return games[0]?.id ?? null
+  } catch {
+    return null
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -109,7 +126,6 @@ async function openGame(gameId) {
     const data = await rpc('screen_get_game', { p_game_id: gameId })
     state.gameId = gameId
     state.error = ''
-    localStorage.setItem(SAVED_GAME_KEY, gameId)
     seenClueIds = null
     applyData(data)
     state.view = 'show'
@@ -118,7 +134,6 @@ async function openGame(gameId) {
     render()
     return true
   } catch (err) {
-    localStorage.removeItem(SAVED_GAME_KEY)
     state.error = err.message
     return false
   }
@@ -137,6 +152,14 @@ function stopWatchingGame() {
 // Realtime only says "something changed"; fetch the whole picture again.
 async function refresh() {
   if (state.view !== 'show') return
+  // A newer party on the account (the host tapped «Start ny fest»)? Follow it.
+  if (state.followNewest) {
+    const newest = await newestGameId()
+    if (newest && newest !== state.gameId) {
+      await openGame(newest)
+      return
+    }
+  }
   try {
     const data = await rpc('screen_get_game', { p_game_id: state.gameId })
     const unchanged = !state.stale && JSON.stringify(data) === JSON.stringify(state.data)
@@ -147,7 +170,6 @@ async function refresh() {
   } catch (err) {
     if (/Fant ikke festen|Ikke innlogget/.test(err.message)) {
       // The game is gone from this account. Back to the picker.
-      localStorage.removeItem(SAVED_GAME_KEY)
       state.error = err.message
       await showPicker()
       return
@@ -267,14 +289,18 @@ function renderLogin() {
 }
 
 function renderPicker() {
+  // The newest party opens in «follow newest» mode (plain /storskjerm.html);
+  // an older one is pinned with ?fest=<id>.
   const cards = state.games
-    .map((g) => {
+    .map((g, i) => {
       const when = new Date(g.created_at).toLocaleString('nb-NO', { dateStyle: 'medium', timeStyle: 'short' })
       const solved = g.status === 'revealed'
+      const href = i === 0 ? '/storskjerm.html' : `/storskjerm.html?fest=${encodeURIComponent(g.id)}`
       return `
-        <a class="mystery-card game-pick" href="/storskjerm.html?fest=${encodeURIComponent(g.id)}">
+        <a class="mystery-card game-pick" href="${href}">
           <div class="title-row">
             <strong>${esc(g.title)}</strong>
+            ${i === 0 ? '<span class="badge ok">Nyeste – følges automatisk</span>' : ''}
             <span class="badge${solved ? ' red' : ''}">${solved ? 'Oppklart' : esc(phaseLabel(g.phase))}</span>
           </div>
           <p class="meta">${icon(I.code, { lead: true })}Festkode ${esc(g.code)} · startet ${esc(when)}</p>
