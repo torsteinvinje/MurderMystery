@@ -70,6 +70,28 @@ describe('the murderer never leaks to a player', () => {
     expect(body).toMatch(/'resolution', v_game\.resolution/)
   })
 
+  // Whoever starts a party becomes its host, and the host sees the killer.
+  // So a private mystery must be neither listed for, nor playable by, anyone
+  // but its owner — otherwise the site link alone is enough to read the
+  // solution (00027).
+  it('own mysteries are listed only for the account that owns them', () => {
+    const body = lastDefinition('list_mysteries').replace(/--[^\n]*/g, '')
+    expect(body).toMatch(/where m\.is_builtin\s+or \(v_uid is not null and m\.owner_id = v_uid\)/)
+  })
+
+  it('a party can be started from an own mystery only by its owner', () => {
+    const body = lastDefinition('create_game')
+    expect(body).toMatch(
+      /if not v_mystery\.is_builtin\s+and \(v_mystery\.owner_id is null or v_mystery\.owner_id is distinct from auth\.uid\(\)\) then\s*\n\s*raise exception/
+    )
+  })
+
+  it('claiming a mystery needs its author key and never takes another account\'s', () => {
+    const body = lastDefinition('owner_claim_mystery')
+    expect(body).toMatch(/_owner_mystery\(p_owner_token\)/)
+    expect(body).toMatch(/v_mystery\.owner_id <> v_uid then\s*\n\s*raise exception/)
+  })
+
   it('the public mystery catalog leaks neither the killer nor the solution', () => {
     // list_mysteries is callable by anyone, including someone who never joined.
     const body = lastDefinition('list_mysteries').replace(/--[^\n]*/g, '')

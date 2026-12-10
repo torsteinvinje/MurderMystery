@@ -77,7 +77,8 @@ declare
     '00023_scoring_loop',
     '00024_plan_ahead',
     '00025_storskjerm',
-    '00026_evidence_images'
+    '00026_evidence_images',
+    '00027_private_mysteries'
   ];
   v_version text;
 begin

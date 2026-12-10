@@ -13,6 +13,7 @@ import { hero } from '../lib/hero.js'
 import heroStudio from '../assets/mood/desk.webp'
 import { loadStudioList, saveStudioList } from '../lib/tokens.js'
 import { uploadField, wireEvidenceUploads } from '../lib/upload.js'
+import { getSession } from '../lib/auth.js'
 
 const app = document.querySelector('#app')
 
@@ -122,6 +123,14 @@ async function openEditor(ownerToken) {
   try {
     state.data = await rpc('owner_get_mystery', { p_owner_token: ownerToken })
     state.screen = 'editor'
+    // Own mysteries are private to the account that owns them (00027): only
+    // that account sees them in the catalog and can start a party from them.
+    // A mystery made while logged out has no owner yet, so link it to the
+    // logged-in author now. Harmless if it is already theirs; if it belongs
+    // to someone else the database refuses, and we simply carry on.
+    if (await getSession()) {
+      rpc('owner_claim_mystery', { p_owner_token: ownerToken }).catch(() => {})
+    }
   } catch (err) {
     state.error = err.message
     state.currentToken = null

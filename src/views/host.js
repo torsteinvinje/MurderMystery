@@ -259,6 +259,8 @@ function renderLanding() {
 
       <p class="lede" style="margin-top:18px;">Vil du lage ditt eget mysterium, med
       egne mistenkte og egen morder? <a href="/studio.html">${icon(I.studio, { lead: true })}Åpne verkstedet</a></p>
+      <p class="hint">Egne mysterier er private: de vises bare her når du er logget inn
+      på kontoen som eier dem.</p>
 
       <footer class="app-footer">
         <span>MurderMystery</span>
