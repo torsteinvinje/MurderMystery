@@ -156,7 +156,7 @@ describe('the big screen shows only what a guest may see', () => {
     expect(lastDefinition('screen_get_game')).toMatch(/and pol\.revealed/)
   })
 
-  it.each(['screen_list_my_games', 'screen_get_game'])(
+  it.each(['screen_list_my_games', 'screen_get_game', 'screen_set_vote'])(
     '%s requires a login and only shows games this account owns',
     (fn) => {
       const body = lastDefinition(fn)
@@ -169,6 +169,14 @@ describe('the big screen shows only what a guest may see', () => {
   it('screen_list_my_games leaks neither the solution nor a token', () => {
     const body = stripComments(lastDefinition('screen_list_my_games'))
     expect(body).not.toMatch(/resolution|is_killer|token|runbook|secret|alibi/)
+  })
+
+  it('screen_set_vote changes one vote at a time, only in the owner\'s own game', () => {
+    const body = lastDefinition('screen_set_vote')
+    expect(body).toMatch(/p_delta not in \(-1, 1\)/)
+    expect(body).toMatch(/where id = p_suspect_id and game_id = v_game\.id/)
+    // A vote count says nothing about who the killer is, and must not try to.
+    expect(body.replace(/--[^\n]*/g, '')).not.toMatch(/is_killer|resolution/)
   })
 
   it('host_link_game_to_account needs the host token and cannot take another account\'s game', () => {
@@ -184,7 +192,7 @@ describe('the big screen shows only what a guest may see', () => {
     expect(js).not.toMatch(/\.alibi\b/)
     expect(js).not.toMatch(/host_token|loadHost/)
     const calls = new Set([...js.matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))
-    expect(calls).toEqual(new Set(['screen_list_my_games', 'screen_get_game']))
+    expect(calls).toEqual(new Set(['screen_list_my_games', 'screen_get_game', 'screen_set_vote']))
   })
 })
 

@@ -310,16 +310,17 @@ function renderShow() {
   const { game, suspects, polaroids, reveal } = state.data
   const phase = PHASES[phaseIndex(game.phase)]
 
-  // What fills the screen. The crime-scene report waits until "Rollene deles
-  // ut": during "Velkommen" guests are still arriving and the victim is still
-  // alive (in our parties he dies in front of everyone), so the TV must not
-  // announce the death before it happens.
+  // What fills the screen. The crime-scene report waits until the second
+  // phase («Åstedsrapporten»): during "Velkommen" guests are still arriving
+  // and the victim is still alive (in our parties he dies in front of
+  // everyone), so the TV must not announce the death before it happens.
   let main
   const welcome = !reveal && game.phase === 'velkommen'
-  if (reveal) main = renderReveal(reveal)
+  if (reveal) main = renderReveal(reveal, suspects)
   else if (welcome) main = renderWelcome(game)
   else if (game.phase === 'roller') main = renderIntro(game)
-  else if (game.phase === 'avsloring') main = renderTeaser()
+  else if (game.phase === 'avstemning') main = renderVoting(suspects, { editable: true })
+  else if (game.phase === 'avsloring') main = renderVoting(suspects, { editable: false })
   else main = renderBoard(suspects, polaroids)
 
   const fullscreen = Boolean(document.fullscreenElement)
@@ -373,12 +374,61 @@ function renderIntro(game) {
 }
 
 // Just before the red button: a held breath.
-function renderTeaser() {
+// «Avstemning»: one tile per suspect with the room's votes. Whoever sits at
+// the PC adds or removes votes with + and − (the buttons fade away with the
+// mouse pointer, so the TV stays clean). The votes are stored in the
+// database, so a reload or a dropped connection loses nothing.
+// «Avsløringen» (before the red button): the same tally, read-only and
+// sorted with the most-suspected first — the held breath before the reveal.
+function renderVoting(suspects, { editable }) {
+  const total = suspects.reduce((sum, s) => sum + (s.votes ?? 0), 0)
+  const list = editable ? suspects : [...suspects].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0))
+  const top = Math.max(0, ...suspects.map((s) => s.votes ?? 0))
+  const { cols, rows } = galleryGrid(list.length, false)
+
+  const tiles = list
+    .map((s) => {
+      const votes = s.votes ?? 0
+      const leading = !editable && votes > 0 && votes === top
+      return `
+        <article class="vote-tile${leading ? ' leading' : ''}">
+          <p class="vote-name">${esc(s.name)}</p>
+          <p class="vote-count">${votes}</p>
+          ${
+            editable
+              ? `<div class="vote-btns">
+                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-delta="-1" aria-label="Én stemme mindre på ${esc(s.name)}">−</button>
+                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-delta="1" aria-label="Én stemme mer på ${esc(s.name)}">+</button>
+                 </div>`
+              : ''
+          }
+        </article>`
+    })
+    .join('')
+
   return `
-    <section class="screen-teaser">
-      <p class="big">Sannhetens øyeblikk …</p>
-      <p class="sub">Hvem av dem er morderen?</p>
+    <section class="screen-vote">
+      <p class="vote-head">${editable ? 'Hvem er morderen?' : 'Sannhetens øyeblikk …'}</p>
+      <div class="vote-grid" style="--cols:${cols};--rows:${rows}">${tiles}</div>
+      <p class="vote-total">${total === 1 ? '1 stemme' : `${total} stemmer`}</p>
     </section>`
+}
+
+// A tap on + or −: show the new number at once, then save it. If saving
+// fails, the next refresh puts the real number back.
+async function changeVote(suspectId, delta) {
+  const suspect = state.data.suspects.find((s) => s.id === suspectId)
+  if (!suspect) return
+  const before = suspect.votes ?? 0
+  suspect.votes = Math.max(0, before + delta)
+  render()
+  try {
+    await rpc('screen_set_vote', { p_game_id: state.gameId, p_suspect_id: suspectId, p_delta: delta })
+  } catch {
+    suspect.votes = before
+    state.stale = true
+    render()
+  }
 }
 
 // The working view for most of the evening: every suspect's public card, and
@@ -463,12 +513,16 @@ function renderSpotlight(polaroids) {
     </div>`
 }
 
-function renderReveal(reveal) {
+function renderReveal(reveal, suspects) {
+  // How many of the room's votes hit the right person (if anyone voted).
+  const total = suspects.reduce((sum, s) => sum + (s.votes ?? 0), 0)
+  const hits = suspects.find((s) => s.id === reveal.killer?.id)?.votes ?? 0
   return `
     <section class="screen-reveal${state.dramaticReveal ? ' dramatic' : ''}">
       <p class="kicker">${icon(I.reveal, { lead: true })}Morderen er …</p>
       <p class="killer-name">${esc(reveal.killer?.name ?? '')}</p>
       ${reveal.killer?.tagline ? `<p class="killer-tag">${esc(reveal.killer.tagline)}</p>` : ''}
+      ${total > 0 ? `<p class="vote-result">${hits} av ${total} stemte riktig</p>` : ''}
       <div class="resolution">${paragraphs(reveal.resolution)}</div>
     </section>`
 }
@@ -485,6 +539,10 @@ function wireShow() {
   )
   // An image changes how much room the text next to it has.
   app.querySelectorAll('.screen img').forEach((img) => img.addEventListener('load', fitAll, { once: true }))
+  // Avstemning: + / − on each suspect.
+  app.querySelectorAll('[data-vote]').forEach((btn) =>
+    btn.addEventListener('click', () => changeVote(btn.dataset.vote, Number(btn.dataset.delta)))
+  )
 }
 
 // --------------------------------------------------------------------------

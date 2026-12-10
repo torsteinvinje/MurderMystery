@@ -78,7 +78,8 @@ declare
     '00024_plan_ahead',
     '00025_storskjerm',
     '00026_evidence_images',
-    '00027_private_mysteries'
+    '00027_private_mysteries',
+    '00028_screen_votes'
   ];
   v_version text;
 begin
