@@ -76,7 +76,8 @@ declare
     '00022_publish_missions',
     '00023_scoring_loop',
     '00024_plan_ahead',
-    '00025_storskjerm'
+    '00025_storskjerm',
+    '00026_evidence_images'
   ];
   v_version text;
 begin

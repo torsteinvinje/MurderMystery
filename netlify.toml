@@ -40,8 +40,10 @@
 #                              style="..." attributes (~30 of them). Removing
 #                              those is the only way to drop this, and inline
 #                              style is far less dangerous than inline script.
-#   img-src    https:        — hosts can paste any https image URL for evidence
-#                              photos; data: covers the emoji favicons.
+#   img-src    https: blob:  — evidence photos are https URLs (pasted, or uploaded
+#                              to Supabase Storage); blob: is the photo being
+#                              shrunk in the browser before upload.
+#                              data: covers the emoji favicons.
 #   connect-src *.supabase.co — the project URL is a build-time env var, so it
 #                              cannot be hardcoded here. wss: is Realtime.
 #   frame-ancestors 'none'   — same intent as X-Frame-Options, modern form.
@@ -52,4 +54,4 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), camera=(), microphone=()"
-    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"

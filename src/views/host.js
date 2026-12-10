@@ -13,6 +13,7 @@ import { hero } from '../lib/hero.js'
 import heroHost from '../assets/mood/suspects.webp'
 import { PHASES, phaseIndex } from '../lib/phases.js'
 import { loadHost, saveHost, clearHost } from '../lib/tokens.js'
+import { uploadField, wireEvidenceUploads } from '../lib/upload.js'
 
 const app = document.querySelector('#app')
 
@@ -521,7 +522,8 @@ function renderPolaroider() {
             <form data-hold data-edit-polaroid="${esc(p.id)}">
               <label>Tittel <input name="title" value="${esc(p.title)}" maxlength="120" required /></label>
               <label>Bildetekst <textarea name="caption">${esc(p.caption)}</textarea></label>
-              <label>Bilde-URL (valgfritt) <input name="image_url" value="${esc(p.image_url ?? '')}" placeholder="https://…" /></label>
+              ${uploadField()}
+              <label>… eller lim inn en bilde-URL (valgfritt) <input name="image_url" value="${esc(p.image_url ?? '')}" placeholder="https://…" /></label>
               <button>${icon(I.save, { lead: true })}Lagre</button>
             </form>
           </details>
@@ -655,6 +657,9 @@ function wireTabEvents() {
       }, 'Lagret')
     })
   )
+
+  // Polaroider: photo upload (fills image_url, then saves the form).
+  wireEvidenceUploads(app)
 
   // Polaroider: toggle / delete / edit / create.
   app.querySelectorAll('[data-toggle-polaroid]').forEach((btn) =>

@@ -166,6 +166,31 @@ describe('the big screen shows only what a guest may see', () => {
   })
 })
 
+// Evidence photos live in a PUBLIC storage bucket (the TV and the guests'
+// phones must be able to show them). What keeps that safe is in 00026: only
+// logged-in accounts may write, only into their own folder, only images — and
+// nobody may LIST the bucket, which is what makes the random file names of
+// not-yet-revealed clues unguessable.
+describe('evidence photos', () => {
+  const sql = read('supabase/migrations/00026_evidence_images.sql').replace(/--[^\n]*/g, '')
+
+  it('only logged-in accounts can upload, and only into their own folder', () => {
+    expect(sql).toMatch(/create policy evidence_upload_own_folder on storage\.objects\s+for insert to authenticated/)
+    expect(sql).toMatch(/\(storage\.foldername\(name\)\)\[1\] = auth\.uid\(\)::text/)
+    expect(sql).not.toMatch(/to anon/)
+  })
+
+  it('the bucket can never be listed (no SELECT policy) and only takes images', () => {
+    expect(sql).not.toMatch(/for select/i)
+    expect(sql).toMatch(/array\['image\/jpeg', 'image\/png', 'image\/webp'\]/)
+  })
+
+  it('uploaded files get random names', () => {
+    const js = read('src/lib/upload.js')
+    expect(js).toMatch(/\$\{userId\}\/\$\{crypto\.randomUUID\(\)\}\.jpg/)
+  })
+})
+
 describe('host-only data stays host-only', () => {
   it('host RPCs are the only ones returning is_killer', () => {
     // Enumerate every function that mentions is_killer in its body and assert

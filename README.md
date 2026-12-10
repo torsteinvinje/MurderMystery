@@ -131,6 +131,19 @@ festen har status `revealed` (samme port som `get_reveal`). Skjermen kaller
 aldri vertsfunksjonene. Se `supabase/migrations/00025_storskjerm.sql` og
 testene i `tests/murder-mystery-secrecy.test.js`.
 
+## Bevisbilder — last opp rett fra telefonen
+
+Hvert bevis har en «Last opp bilde»-knapp, både i verkstedet og i
+vertskontrollen (Bevis → Rediger). Ta et bilde eller velg et fra telefonen,
+så lagres det med en gang. Krever at du er logget inn på kontoen din.
+
+Nettleseren krymper bildet til maks 1600 px og lagrer det som JPEG før
+opplasting. Det sparer festnettet og fjerner skjult EXIF-data, som
+GPS-posisjonen der bildet ble tatt. Bildet havner i den offentlige
+lagringsbøtta `evidence` i Supabase Storage, med et tilfeldig filnavn. Bøtta
+kan ikke listes, så et bilde av et bevis som ikke er avslørt kan ikke
+gjettes. Se `supabase/migrations/00026_evidence_images.sql`.
+
 ## Skjult agenda — eget selskapsspill (AV som standard)
 
 Et **frittstående spill**, ikke en del av mordmysteriet: noen deltakere er

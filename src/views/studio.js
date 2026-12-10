@@ -12,6 +12,7 @@ import { topNav, wireTopNav } from '../lib/nav.js'
 import { hero } from '../lib/hero.js'
 import heroStudio from '../assets/mood/desk.webp'
 import { loadStudioList, saveStudioList } from '../lib/tokens.js'
+import { uploadField, wireEvidenceUploads } from '../lib/upload.js'
 
 const app = document.querySelector('#app')
 
@@ -393,7 +394,9 @@ function renderPolaroidEditor(polaroid) {
         <input name="title" value="${esc(polaroid.title)}" maxlength="120" required />
         <label>Bildetekst</label>
         <textarea name="caption" rows="3">${esc(polaroid.caption)}</textarea>
-        <label>Bilde-URL (valgfritt)</label>
+        ${polaroid.image_url ? `<img class="evidence-thumb" src="${esc(polaroid.image_url)}" alt="${esc(polaroid.title)}" />` : ''}
+        ${uploadField()}
+        <label>… eller lim inn en bilde-URL (valgfritt)</label>
         <input name="image_url" value="${esc(polaroid.image_url ?? '')}" placeholder="https://…" />
         <div class="btn-row">
           <button>${icon(I.save, { lead: true })}Lagre</button>
@@ -405,6 +408,7 @@ function renderPolaroidEditor(polaroid) {
 
 function wireEditorEvents() {
   wireTopNav(app)
+  wireEvidenceUploads(app)
   app.querySelector('#back-btn').addEventListener('click', backToList)
   app.querySelector('#delete-mystery-btn').addEventListener('click', deleteMystery)
   const hostBtn = app.querySelector('#host-btn')
