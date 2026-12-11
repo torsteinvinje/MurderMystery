@@ -113,10 +113,17 @@ telefonen, og en PC koblet til TV-en viser det hele rommet skal se.
 | Fase på telefonen | På TV-en |
 | --- | --- |
 | Velkommen | Bare tittelen (offeret lever ennå — ingen spoilere) |
-| Rollene deles ut | Åstedsrapporten, stort — les den høyt |
-| Etterforskningen, Ledetrådene, Forhøret, Siste mistanke | De mistenkte («Dette vet alle») og bevisene så langt |
-| Avsløringen | «Sannhetens øyeblikk …» |
-| Den røde knappen | Morderen og hele oppklaringen |
+| Åstedsrapporten | Åstedsrapporten, stort — les den høyt |
+| Etterforskningen | De mistenkte («Dette vet alle») og bevisene så langt |
+| Ransakingen | Hvem skal ransakes? Stemmene legges inn på PC-en; de tre med flest merkes «Ransakes» |
+| Avstemning | Hvem er morderen? Stemmene legges inn på PC-en |
+| Avsløringen | Stemmene sortert — «Sannhetens øyeblikk …» |
+| Den røde knappen | Morderen, om rommet tok ham («taper») eller ikke («vinner»), og hele oppklaringen |
+
+**Nedtelling:** under Regi på telefonen (eller med knappene på PC-en) kan du
+starte en nedtelling på 60 minutter, pause den og fortsette. TV-en viser
+minutter og sekunder øverst, og «Tiden er ute!» når den når null. Den lagres
+i festen, så en omlasting mister ingenting.
 
 Et bevis du avslører, fyller hele skjermen i to minutter (klikk for å lukke
 før). Den som sitter ved PC-en kan trykke F for fullskjerm og 1–9 for å vise
@@ -128,7 +135,9 @@ rommet — så den behandles som en gjest. `screen_get_game` gir bare navn,
 beskrivelse og «Dette vet alle», og bare bevis som er avslørt. Hemmeligheter
 og alibier vises aldri, og morderen og oppklaringen følger først med når
 festen har status `revealed` (samme port som `get_reveal`). Skjermen kaller
-aldri vertsfunksjonene. Se `supabase/migrations/00025_storskjerm.sql` og
+aldri vertsfunksjonene. Stemmer og nedtelling (`screen_set_vote`,
+`screen_set_search_vote`, `screen_set_timer`) røper ingenting om morderen.
+Se `supabase/migrations/00025_storskjerm.sql`, `00028`, `00029` og
 testene i `tests/murder-mystery-secrecy.test.js`.
 
 ## Bevisbilder — last opp rett fra telefonen

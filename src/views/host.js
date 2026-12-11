@@ -40,6 +40,10 @@ const state = {
 let stopWatching = null
 let pendingRender = false
 let flashTimer = null
+let clockOffset = 0 // server clock minus this phone's clock, in ms
+
+// The countdown card in Regi ticks on its own (see tickHostTimer).
+setInterval(tickHostTimer, 500)
 
 const token = () => loadHost()?.host_token ?? null
 
@@ -99,6 +103,7 @@ async function refreshAll({ background = false } = {}) {
     rpc('host_get_suspicions', { p_host_token: t }),
   ])
   Object.assign(state, { game, players, suspects, polaroids, suspicions })
+  if (game.now) clockOffset = Date.parse(game.now) - Date.now()
   // Realtime pokes are background updates and must not interrupt typing;
   // everything else is a direct result of the host clicking something and
   // should show up immediately.
@@ -375,6 +380,7 @@ function renderRegi() {
     <p class="lede">Gjestenes telefoner og storskjermen følger fasen du velger her —
     de oppdateres i samme øyeblikk du bytter.</p>
     ${renderScreenCard()}
+    ${renderTimerCard()}
     ${
       runbook
         ? `<details class="editor">
@@ -408,6 +414,50 @@ function renderScreenCard() {
         <button class="btn-quiet" id="link-screen-btn">${icon(I.link, { lead: true })}Koble festen til kontoen min</button>
       </div>
     </details>`
+}
+
+// The countdown on the big screen (e.g. 60 minutes of investigation before
+// the room votes on whom to search). Stored in the game, so the TV, this
+// phone and a reload all agree.
+function hostSecondsLeft(game) {
+  if (game.timer_ends_at) {
+    return Math.max(0, Math.ceil((Date.parse(game.timer_ends_at) - (Date.now() + clockOffset)) / 1000))
+  }
+  return game.timer_left_s ?? null
+}
+
+function hostClock(seconds) {
+  if (seconds === null) return '—'
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function renderTimerCard() {
+  const g = state.game
+  const left = hostSecondsLeft(g)
+  const status = g.timer_ends_at ? (left === 0 ? 'Tiden er ute' : 'Går') : left !== null ? 'Pause' : 'Ikke startet'
+  const buttons = g.timer_ends_at
+    ? `<button class="btn-quiet" data-timer="pause">Pause</button>
+       <button class="btn-quiet" data-timer="stop">Fjern</button>`
+    : left !== null
+      ? `<button data-timer="resume">Fortsett</button>
+         <button class="btn-quiet" data-timer="stop">Fjern</button>`
+      : ''
+  return `
+    <div class="card timer-card">
+      <p class="kicker">${icon(I.clock, { lead: true })}Nedtelling på storskjermen</p>
+      <p class="timer-big"><span id="host-timer">${hostClock(left)}</span> <span class="badge">${status}</span></p>
+      <div class="timer-btns">
+        <button data-timer="start" data-minutes="60">${left !== null ? 'Start på nytt (60 min)' : 'Start 60 min'}</button>
+        ${buttons}
+      </div>
+    </div>`
+}
+
+function tickHostTimer() {
+  const el = document.getElementById('host-timer')
+  if (!el || !state.game?.timer_ends_at) return
+  const text = hostClock(hostSecondsLeft(state.game))
+  if (el.textContent !== text) el.textContent = text
 }
 
 // --- Spillere: who's here, and who plays whom --------------------------------
@@ -615,6 +665,14 @@ function wireTabEvents() {
   // Regi: jump to a phase.
   app.querySelectorAll('[data-phase]').forEach((btn) =>
     btn.addEventListener('click', () => hostAction('host_set_phase', { p_phase: btn.dataset.phase }))
+  )
+
+  // Regi: the countdown.
+  app.querySelectorAll('[data-timer]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      if (btn.dataset.timer === 'start' && state.game.timer_ends_at && !confirm('Starte nedtellingen på nytt fra 60 minutter?')) return
+      hostAction('host_set_timer', { p_action: btn.dataset.timer, p_minutes: Number(btn.dataset.minutes || 60) })
+    })
   )
 
   // Regi: make sure the big screen can find this party.

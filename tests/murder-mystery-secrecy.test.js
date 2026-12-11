@@ -156,7 +156,7 @@ describe('the big screen shows only what a guest may see', () => {
     expect(lastDefinition('screen_get_game')).toMatch(/and pol\.revealed/)
   })
 
-  it.each(['screen_list_my_games', 'screen_get_game', 'screen_set_vote'])(
+  it.each(['screen_list_my_games', 'screen_get_game', 'screen_set_vote', 'screen_set_search_vote', 'screen_set_timer'])(
     '%s requires a login and only shows games this account owns',
     (fn) => {
       const body = lastDefinition(fn)
@@ -179,6 +179,19 @@ describe('the big screen shows only what a guest may see', () => {
     expect(body.replace(/--[^\n]*/g, '')).not.toMatch(/is_killer|resolution/)
   })
 
+  it('screen_set_search_vote changes one search vote at a time, only in the owner\'s own game', () => {
+    const body = lastDefinition('screen_set_search_vote')
+    expect(body).toMatch(/p_delta not in \(-1, 1\)/)
+    expect(body).toMatch(/where id = p_suspect_id and game_id = v_game\.id/)
+    expect(body.replace(/--[^\n]*/g, '')).not.toMatch(/is_killer|resolution/)
+  })
+
+  it('the countdown helper can only be reached through the host or screen gates', () => {
+    expect(schema).toMatch(/revoke execute on function _set_timer\(uuid, text, int\) from public, anon, authenticated;/)
+    expect(lastDefinition('host_set_timer')).toMatch(/_host_game\(p_host_token\)/)
+    expect(lastDefinition('_set_timer').replace(/--[^\n]*/g, '')).not.toMatch(/is_killer|resolution|secret/)
+  })
+
   it('host_link_game_to_account needs the host token and cannot take another account\'s game', () => {
     const body = lastDefinition('host_link_game_to_account')
     expect(body).toMatch(/_host_game\(p_host_token\)/)
@@ -192,7 +205,9 @@ describe('the big screen shows only what a guest may see', () => {
     expect(js).not.toMatch(/\.alibi\b/)
     expect(js).not.toMatch(/host_token|loadHost/)
     const calls = new Set([...js.matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]))
-    expect(calls).toEqual(new Set(['screen_list_my_games', 'screen_get_game', 'screen_set_vote']))
+    expect(calls).toEqual(new Set([
+      'screen_list_my_games', 'screen_get_game', 'screen_set_vote', 'screen_set_search_vote', 'screen_set_timer',
+    ]))
   })
 })
 

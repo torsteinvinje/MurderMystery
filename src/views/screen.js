@@ -1,8 +1,9 @@
 // Big screen ("storskjerm"): a PC connected to the TV shows the party to the
 // whole room — the crime-scene report, the suspects, the evidence the host has
 // revealed, and finally the reveal. Nobody in the room needs a phone or a code.
-// The host drives everything from their phone (host.html); this page only
-// WATCHES — it has no buttons that change the game.
+// The host drives the party from their phone (host.html). Whoever sits at the
+// PC can do only harmless things here: enter the room's votes (+ and −) and
+// start or pause the countdown.
 //
 // Who it trusts: the host logs in to the SAME account on the PC, and the page
 // lists the games that account owns. But the screen stands in the middle of
@@ -57,6 +58,10 @@ let lastPhase = null
 let spotlightTimer = null
 let phaseTimer = null
 let dramaTimer = null
+let clockOffset = 0 // server clock minus this PC's clock, in ms
+
+// The countdown ticks on its own between refreshes (see tickTimer below).
+setInterval(tickTimer, 250)
 
 init()
 
@@ -214,6 +219,10 @@ function applyData(data) {
   lastStatus = status
   lastPhase = phase
 
+  // The countdown is measured against the server's clock, so a PC clock
+  // that is a few minutes wrong doesn't matter.
+  if (data.now) clockOffset = Date.parse(data.now) - Date.now()
+
   state.data = data
   state.stale = false
 }
@@ -345,6 +354,7 @@ function renderShow() {
   if (reveal) main = renderReveal(reveal, suspects)
   else if (welcome) main = renderWelcome(game)
   else if (game.phase === 'roller') main = renderIntro(game)
+  else if (game.phase === 'ransaking') main = renderSearchVote(suspects)
   else if (game.phase === 'avstemning') main = renderVoting(suspects, { editable: true })
   else if (game.phase === 'avsloring') main = renderVoting(suspects, { editable: false })
   else main = renderBoard(suspects, polaroids)
@@ -355,6 +365,7 @@ function renderShow() {
       <header class="screen-bar">
         <span class="screen-brand">${icon(I.brand, { lead: true })}MurderMystery</span>
         ${welcome ? '<span class="screen-spacer"></span>' : `<h1 class="screen-title">${esc(game.title)}</h1>`}
+        ${reveal ? '' : renderTimer(game)}
         <div class="screen-phase${state.phaseChanged ? ' changed' : ''}">
           <span class="pill">${esc(reveal ? 'Saken er oppklart' : phase.label)}</span>
           ${!reveal && phase.screen ? `<span class="line">${esc(phase.screen)}</span>` : ''}
@@ -366,6 +377,7 @@ function renderShow() {
       ${state.stale ? `<div class="screen-stale" role="status">${icon(I.warn, { lead: true })}Mistet kontakten — viser siste kjente status</div>` : ''}
 
       <div class="screen-controls">
+        ${reveal ? '' : renderTimerButtons(game)}
         <button type="button" class="btn-quiet" id="fullscreen-btn">
           ${fullscreen ? `${icon(I.exitFullscreen, { lead: true })}Avslutt fullskjerm` : `${icon(I.fullscreen, { lead: true })}Fullskjerm`}
         </button>
@@ -407,24 +419,63 @@ function renderIntro(game) {
 // «Avsløringen» (before the red button): the same tally, read-only and
 // sorted with the most-suspected first — the held breath before the reveal.
 function renderVoting(suspects, { editable }) {
-  const total = suspects.reduce((sum, s) => sum + (s.votes ?? 0), 0)
   const list = editable ? suspects : [...suspects].sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0))
   const top = Math.max(0, ...suspects.map((s) => s.votes ?? 0))
-  const { cols, rows } = galleryGrid(list.length, false)
+  const leaders = top > 0 ? suspects.filter((s) => (s.votes ?? 0) === top) : []
 
-  const tiles = list
+  // The stakes, on the screen the whole time the room votes.
+  const banner = editable
+    ? `<p class="vote-rule">Får morderen flest stemmer, <strong>taper morderen</strong>. Får noen andre flest, <strong>vinner morderen</strong>.</p>`
+    : leaders.length === 1
+      ? `<p class="vote-rule">Rommet har valgt: <strong>${esc(leaders[0].name)}</strong></p>`
+      : leaders.length > 1
+        ? `<p class="vote-rule">Uavgjort mellom ${esc(listNames(leaders))}</p>`
+        : ''
+
+  return voteBoard({
+    suspects: list,
+    field: 'votes',
+    editable,
+    head: editable ? 'Hvem er morderen?' : 'Sannhetens øyeblikk …',
+    banner,
+    mark: (s) => (!editable && top > 0 && (s.votes ?? 0) === top ? { cls: 'leading' } : null),
+  })
+}
+
+// «Ransakingen»: the room votes on whom to search. The three with the most
+// votes are marked live; on a tie for third place, everyone tied is marked
+// and the host settles it (add or remove a vote).
+function renderSearchVote(suspects) {
+  const count = (s) => s.search_votes ?? 0
+  const searched = (s) => count(s) > 0 && suspects.filter((o) => count(o) > count(s)).length < 3
+  return voteBoard({
+    suspects,
+    field: 'search_votes',
+    editable: true,
+    head: 'Hvem skal ransakes?',
+    banner: `<p class="vote-rule">De tre med flest stemmer må vise fram alt de har på seg. <strong>Morderen vil ikke være en av dem.</strong></p>`,
+    mark: (s) => (searched(s) ? { cls: 'searched', badge: 'Ransakes' } : null),
+  })
+}
+
+// One tile per suspect with a vote count; + and − when editable.
+function voteBoard({ suspects, field, editable, head, banner, mark }) {
+  const total = suspects.reduce((sum, s) => sum + (s[field] ?? 0), 0)
+  const { cols, rows } = galleryGrid(suspects.length, false)
+
+  const tiles = suspects
     .map((s) => {
-      const votes = s.votes ?? 0
-      const leading = !editable && votes > 0 && votes === top
+      const m = mark(s)
       return `
-        <article class="vote-tile${leading ? ' leading' : ''}">
+        <article class="vote-tile${m ? ` ${m.cls}` : ''}">
+          ${m?.badge ? `<span class="vote-badge">${esc(m.badge)}</span>` : ''}
           <p class="vote-name">${esc(s.name)}</p>
-          <p class="vote-count">${votes}</p>
+          <p class="vote-count">${s[field] ?? 0}</p>
           ${
             editable
               ? `<div class="vote-btns">
-                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-delta="-1" aria-label="Én stemme mindre på ${esc(s.name)}">−</button>
-                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-delta="1" aria-label="Én stemme mer på ${esc(s.name)}">+</button>
+                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-field="${field}" data-delta="-1" aria-label="Én stemme mindre på ${esc(s.name)}">−</button>
+                   <button type="button" class="vote-btn" data-vote="${esc(s.id)}" data-field="${field}" data-delta="1" aria-label="Én stemme mer på ${esc(s.name)}">+</button>
                  </div>`
               : ''
           }
@@ -434,24 +485,109 @@ function renderVoting(suspects, { editable }) {
 
   return `
     <section class="screen-vote">
-      <p class="vote-head">${editable ? 'Hvem er morderen?' : 'Sannhetens øyeblikk …'}</p>
+      <p class="vote-head">${head}</p>
+      ${banner}
       <div class="vote-grid" style="--cols:${cols};--rows:${rows}">${tiles}</div>
       <p class="vote-total">${total === 1 ? '1 stemme' : `${total} stemmer`}</p>
     </section>`
 }
 
+// «Andreas, Espen og Gustav»
+function listNames(list) {
+  const names = list.map((s) => s.name)
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} og ${names[names.length - 1]}`
+}
+
 // A tap on + or −: show the new number at once, then save it. If saving
-// fails, the next refresh puts the real number back.
-async function changeVote(suspectId, delta) {
+// fails, the next refresh puts the real number back. `field` is 'votes'
+// (who is the murderer) or 'search_votes' (whom to search).
+async function changeVote(suspectId, field, delta) {
   const suspect = state.data.suspects.find((s) => s.id === suspectId)
   if (!suspect) return
-  const before = suspect.votes ?? 0
-  suspect.votes = Math.max(0, before + delta)
+  const before = suspect[field] ?? 0
+  suspect[field] = Math.max(0, before + delta)
   render()
+  const params = { p_game_id: state.gameId, p_suspect_id: suspectId, p_delta: delta }
   try {
-    await rpc('screen_set_vote', { p_game_id: state.gameId, p_suspect_id: suspectId, p_delta: delta })
+    if (field === 'search_votes') await rpc('screen_set_search_vote', params)
+    else await rpc('screen_set_vote', params)
   } catch {
-    suspect.votes = before
+    suspect[field] = before
+    state.stale = true
+    render()
+  }
+}
+
+// --------------------------------------------------------------------------
+// The countdown
+// --------------------------------------------------------------------------
+
+// Seconds left: running (timer_ends_at), paused (timer_left_s), or null when
+// there is no countdown.
+function secondsLeft(game) {
+  if (game.timer_ends_at) {
+    return Math.max(0, Math.ceil((Date.parse(game.timer_ends_at) - (Date.now() + clockOffset)) / 1000))
+  }
+  return game.timer_left_s ?? null
+}
+
+function formatClock(seconds) {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function timerClass(game, left) {
+  if (left === 0) return 'screen-timer done'
+  if (!game.timer_ends_at) return 'screen-timer paused'
+  return left <= 60 ? 'screen-timer last-minute' : 'screen-timer'
+}
+
+function renderTimer(game) {
+  const left = secondsLeft(game)
+  if (left === null) return ''
+  return `
+    <div class="${timerClass(game, left)}" id="screen-timer" role="timer" aria-live="off">
+      <span class="label">${left === 0 ? 'Tiden er ute!' : game.timer_ends_at ? 'Tid igjen' : 'Pause'}</span>
+      <span class="clock">${formatClock(left)}</span>
+    </div>`
+}
+
+// Called four times a second: update the numbers in place (a full render
+// would restart animations and refit every text on the screen).
+function tickTimer() {
+  if (state.view !== 'show' || !state.data) return
+  const el = document.getElementById('screen-timer')
+  const game = state.data.game
+  if (!el || !game.timer_ends_at) return
+  const left = secondsLeft(game)
+  const clock = el.querySelector('.clock')
+  const text = formatClock(left)
+  if (clock.textContent !== text) clock.textContent = text
+  const cls = timerClass(game, left)
+  if (el.className !== cls) {
+    el.className = cls
+    el.querySelector('.label').textContent = left === 0 ? 'Tiden er ute!' : 'Tid igjen'
+  }
+}
+
+// Small buttons for whoever sits at the PC (they fade with the mouse, like
+// the rest of the controls). The host can do the same from the phone.
+function renderTimerButtons(game) {
+  const btn = (action, label) =>
+    `<button type="button" class="btn-quiet" data-timer="${action}">${icon(I.clock, { lead: true })}${label}</button>`
+  if (game.timer_ends_at) return btn('pause', 'Pause nedtelling')
+  if (game.timer_left_s != null) return btn('resume', 'Fortsett nedtelling') + btn('stop', 'Fjern nedtelling')
+  return btn('start', 'Start nedtelling (60 min)')
+}
+
+async function setTimer(action) {
+  try {
+    const t = await rpc('screen_set_timer', { p_game_id: state.gameId, p_action: action, p_minutes: 60 })
+    Object.assign(state.data.game, { timer_ends_at: t.timer_ends_at, timer_left_s: t.timer_left_s })
+    if (t.now) clockOffset = Date.parse(t.now) - Date.now()
+    render()
+  } catch {
     state.stale = true
     render()
   }
@@ -548,9 +684,24 @@ function renderReveal(reveal, suspects) {
       <p class="kicker">${icon(I.reveal, { lead: true })}Morderen er …</p>
       <p class="killer-name">${esc(reveal.killer?.name ?? '')}</p>
       ${reveal.killer?.tagline ? `<p class="killer-tag">${esc(reveal.killer.tagline)}</p>` : ''}
-      ${total > 0 ? `<p class="vote-result">${hits} av ${total} stemte riktig</p>` : ''}
+      ${total > 0 ? renderVerdict(reveal, suspects, hits, total) : ''}
       <div class="resolution">${paragraphs(reveal.resolution)}</div>
     </section>`
+}
+
+// Who won: the murderer loses if the room gave him the most votes — alone.
+// A tie at the top means the room couldn't agree, so the murderer got away.
+function renderVerdict(reveal, suspects, hits, total) {
+  const name = esc(reveal.killer?.name ?? 'Morderen')
+  const top = Math.max(0, ...suspects.map((s) => s.votes ?? 0))
+  const leaders = suspects.filter((s) => (s.votes ?? 0) === top)
+  const caught = top > 0 && leaders.length === 1 && leaders[0].id === reveal.killer?.id
+  const picked = leaders.length === 1 ? `Rommet stemte på ${esc(leaders[0].name)}` : `Uavgjort mellom ${esc(listNames(leaders))}`
+  return `
+    <div class="verdict ${caught ? 'caught' : 'escaped'}">
+      <p class="verdict-head">${caught ? `Morderen er tatt – ${name} taper!` : `${name} slapp unna – morderen vinner!`}</p>
+      <p class="verdict-sub">${picked} · ${hits} av ${total} stemte riktig</p>
+    </div>`
 }
 
 function wireShow() {
@@ -567,7 +718,11 @@ function wireShow() {
   app.querySelectorAll('.screen img').forEach((img) => img.addEventListener('load', fitAll, { once: true }))
   // Avstemning: + / − on each suspect.
   app.querySelectorAll('[data-vote]').forEach((btn) =>
-    btn.addEventListener('click', () => changeVote(btn.dataset.vote, Number(btn.dataset.delta)))
+    btn.addEventListener('click', () => changeVote(btn.dataset.vote, btn.dataset.field, Number(btn.dataset.delta)))
+  )
+  // The countdown buttons.
+  app.querySelectorAll('[data-timer]').forEach((btn) =>
+    btn.addEventListener('click', () => setTimer(btn.dataset.timer))
   )
 }
 

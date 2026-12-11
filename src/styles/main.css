@@ -880,3 +880,19 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 28px 0; 
   margin: 12px 0 4px;
 }
 input[type='file'] { font-size: 15px; max-width: 100%; }
+
+/* Host Regi: the countdown shown on the big screen. */
+.timer-card .timer-big {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+.timer-card #host-timer {
+  font-size: 2.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.timer-card .timer-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.timer-card .timer-btns button { margin: 0; }

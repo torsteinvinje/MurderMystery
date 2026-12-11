@@ -79,7 +79,8 @@ declare
     '00025_storskjerm',
     '00026_evidence_images',
     '00027_private_mysteries',
-    '00028_screen_votes'
+    '00028_screen_votes',
+    '00029_countdown_search'
   ];
   v_version text;
 begin

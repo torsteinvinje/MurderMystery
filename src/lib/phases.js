@@ -27,8 +27,17 @@ export const PHASES = [
     id: 'mingling',
     label: 'Etterforskningen',
     player: 'Etterforskningen er i gang! Forhør de andre gjestene. Du må svare på spørsmål, men du velger selv hvor mye du røper — bare ikke lyv om det som står under «Dette vet alle».',
-    script: 'Storskjermen viser de mistenkte og motivene deres. Avslør bevisene ett og ett under «Bevis», i takt med kjøreplanen — og les dem høyt.',
+    script: 'Storskjermen viser de mistenkte og motivene deres. Start nedtellingen under. Avslør bevisene ett og ett under «Bevis», i takt med kjøreplanen — og les dem høyt.',
     screen: 'Etterforskningen er i gang. Forhør hverandre — morderen er i dette rommet.',
+  },
+  {
+    // Big-screen parties: before the final vote, the room picks three people
+    // to search. Votes are entered on the big-screen PC (search_votes).
+    id: 'ransaking',
+    label: 'Ransakingen',
+    player: 'Hvem skal ransakes? De tre med flest stemmer må vise fram alt de har på seg.',
+    script: 'Alle sier hvem de vil ransake. Legg inn stemmene på storskjerm-PC-en med + og − — de tre med flest blir merket. Ransak dem — alt de har på seg — og avslør det dere finner under «Bevis».',
+    screen: 'Hvem skal ransakes? De tre med flest blir ransaket.',
   },
   {
     id: 'avstemning',

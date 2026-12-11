@@ -69,6 +69,7 @@ export const I = {
   exitFullscreen: 'arrows-in',
   swap: 'arrows-left-right',
   link: 'link-simple',
+  clock: 'timer',
 
   // host tabs
   tabRegi: 'list-checks',

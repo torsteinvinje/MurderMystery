@@ -89,6 +89,35 @@ body.screen-mode {
 .screen-phase .line { font-size: 1.9vh; color: var(--text-muted); }
 .screen-phase.changed .pill { animation: phase-pulse 1.2s ease-out 3; }
 
+/* The countdown: big enough to read from the sofa. */
+.screen-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  padding: 0.6vh 1.4vw;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: #fff;
+}
+.screen-timer .label {
+  font-size: 1.5vh;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.screen-timer .clock {
+  font-size: 6.4vh;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.screen-timer.paused { background: var(--surface-soft); color: var(--text-muted); border: 1px solid var(--border); }
+.screen-timer.last-minute,
+.screen-timer.done { background: var(--accent); }
+.screen-timer.done { animation: phase-pulse 1.2s ease-out infinite; }
+
 @keyframes phase-pulse {
   0% { box-shadow: 0 0 0 0 rgba(194, 36, 50, 0.55); }
   100% { box-shadow: 0 0 0 2vh rgba(194, 36, 50, 0); }
@@ -216,7 +245,25 @@ body.screen-mode {
   box-shadow: var(--shadow);
   padding: 1.4vh 1vw;
 }
-.vote-tile.leading { border: 0.4vh solid var(--accent); }
+.vote-tile { position: relative; }
+.vote-tile.leading,
+.vote-tile.searched { border: 0.4vh solid var(--accent); background: var(--accent-soft); }
+.vote-badge {
+  position: absolute;
+  top: 1vh;
+  right: 1vw;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.3vh 0.9vw;
+  font-size: 1.8vh;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* The stakes, under the heading. */
+.vote-rule { margin: -0.6vh 0 0; text-align: center; font-size: 2.8vh; color: var(--text-muted); }
+.vote-rule strong { color: var(--accent); }
 .vote-name { margin: 0; font-size: 3.6vh; font-weight: 800; letter-spacing: -0.01em; }
 .vote-count {
   margin: 0;
@@ -243,14 +290,6 @@ body.screen-mode {
 .vote-total { margin: 0; text-align: center; font-size: 2.4vh; color: var(--text-muted); }
 /* Mouse idle: the TV shows only names and numbers. */
 body.screen-idle .vote-btns { opacity: 0; }
-
-/* Shown on the reveal: how many voted for the right person. */
-.vote-result {
-  margin: 0 0 2vh;
-  font-size: 2.6vh;
-  font-weight: 700;
-  color: var(--text);
-}
 
 /* --- The board: suspects + clues --------------------------------------------- */
 
@@ -445,9 +484,24 @@ body.screen-idle .vote-btns { opacity: 0; }
   column-gap: 3.5vw;
 }
 
+/* Who won: the murderer, or the room. */
+.verdict {
+  margin: 0 0 2.4vh;
+  padding: 1.6vh 1.6vw;
+  border-radius: var(--radius);
+  text-align: center;
+}
+.verdict.caught { background: #e7f5ec; border: 0.4vh solid #1f8a4c; }
+.verdict.escaped { background: var(--accent-soft); border: 0.4vh solid var(--accent); }
+.verdict-head { margin: 0; font-size: 4.6vh; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.verdict.caught .verdict-head { color: #1f8a4c; }
+.verdict.escaped .verdict-head { color: var(--accent); }
+.verdict-sub { margin: 0.6vh 0 0; font-size: 2.4vh; color: var(--text-muted); }
+
 /* When the reveal lands live: a beat of suspense before the name. */
 .screen-reveal.dramatic .killer-name,
 .screen-reveal.dramatic .killer-tag { animation: reveal-in 1.2s ease-out 2.4s both; }
+.screen-reveal.dramatic .verdict { animation: reveal-in 1s ease-out 3.4s both; }
 .screen-reveal.dramatic .resolution { animation: reveal-in 1s ease-out 4.2s both; }
 
 @keyframes reveal-in {
@@ -511,5 +565,7 @@ body.screen-idle .screen-controls { opacity: 0; pointer-events: none; }
   .screen-phase.changed .pill,
   .screen-reveal.dramatic .killer-name,
   .screen-reveal.dramatic .killer-tag,
+  .screen-reveal.dramatic .verdict,
+  .screen-timer.done,
   .screen-reveal.dramatic .resolution { animation: none; }
 }
