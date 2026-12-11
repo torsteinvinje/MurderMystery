@@ -49,6 +49,11 @@ const state = {
   spotlightId: null, // the clue currently filling the screen
   dramaticReveal: false, // play the "Morderen er …" suspense (only when it lands live)
   phaseChanged: false, // pulse the phase pill for a moment after a change
+  // Which page the PC shows: the phase's own view ('main': the suspects, or
+  // the votes) or the evidence page ('evidence'). Chosen at the PC with the
+  // tabs in the top bar; a phase change always goes back to 'main'.
+  tab: 'main',
+  arriveId: null, // a clue that just appeared on the evidence page
 }
 
 let stopWatching = null
@@ -58,6 +63,7 @@ let lastPhase = null
 let spotlightTimer = null
 let phaseTimer = null
 let dramaTimer = null
+let arriveTimer = null
 let clockOffset = 0 // server clock minus this PC's clock, in ms
 
 // The countdown ticks on its own between refreshes (see tickTimer below).
@@ -191,6 +197,10 @@ function applyData(data) {
   const first = seenClueIds === null
   const clueIds = data.polaroids.map((p) => p.id)
 
+  // A new phase gets its own view on the TV (e.g. the votes), not the
+  // evidence page someone left open on the PC.
+  if (!first && data.game.phase !== lastPhase) state.tab = 'main'
+
   if (first) {
     // On the first load everything is "old news" — a reload mid-party must
     // not throw the last clue back over the whole screen.
@@ -199,7 +209,17 @@ function applyData(data) {
     const fresh = data.polaroids.filter((p) => !seenClueIds.has(p.id))
     // Forget clues the host hid again, so re-revealing one spotlights it again.
     seenClueIds = new Set(clueIds)
-    if (fresh.length > 0) openSpotlight(fresh[fresh.length - 1].id)
+    if (fresh.length > 0) {
+      const newest = fresh[fresh.length - 1].id
+      if (state.tab === 'evidence' && tabsAllowed(data)) {
+        // Already on the evidence page: the new photo slides in there.
+        state.arriveId = newest
+        clearTimeout(arriveTimer)
+        arriveTimer = setTimeout(() => { state.arriveId = null }, 4000)
+      } else {
+        openSpotlight(newest)
+      }
+    }
   }
   if (state.spotlightId && !clueIds.includes(state.spotlightId)) closeSpotlight({ redraw: false })
 
@@ -354,6 +374,7 @@ function renderShow() {
   if (reveal) main = renderReveal(reveal, suspects)
   else if (welcome) main = renderWelcome(game)
   else if (game.phase === 'roller') main = renderIntro(game)
+  else if (state.tab === 'evidence' && tabsAllowed(state.data)) main = renderEvidence(polaroids)
   else if (game.phase === 'ransaking') main = renderSearchVote(suspects)
   else if (game.phase === 'avstemning') main = renderVoting(suspects, { editable: true })
   else if (game.phase === 'avsloring') main = renderVoting(suspects, { editable: false })
@@ -365,6 +386,7 @@ function renderShow() {
       <header class="screen-bar">
         <span class="screen-brand">${icon(I.brand, { lead: true })}MurderMystery</span>
         ${welcome ? '<span class="screen-spacer"></span>' : `<h1 class="screen-title">${esc(game.title)}</h1>`}
+        ${tabsAllowed(state.data) ? renderTabs(phase, polaroids.length) : ''}
         ${reveal ? '' : renderTimer(game)}
         <div class="screen-phase${state.phaseChanged ? ' changed' : ''}">
           <span class="pill">${esc(reveal ? 'Saken er oppklart' : phase.label)}</span>
@@ -389,6 +411,77 @@ function renderShow() {
 
   wireShow()
   requestAnimationFrame(fitAll)
+}
+
+// --------------------------------------------------------------------------
+// Two pages for the PC: the phase's own view and the evidence page
+// --------------------------------------------------------------------------
+
+// The tabs exist while the investigation and the votes are going on — not
+// before the body is found, and not once the reveal has started.
+function tabsAllowed(data) {
+  return !data.reveal && ['mingling', 'ransaking', 'avstemning'].includes(PHASES[phaseIndex(data.game.phase)].id)
+}
+
+function renderTabs(phase, clueCount) {
+  const tab = (id, label) =>
+    `<button type="button" class="screen-tab${state.tab === id ? ' active' : ''}" data-tab="${id}" aria-pressed="${state.tab === id}">${label}</button>`
+  const first = phase.id === 'mingling' ? 'Etterforskning' : phase.label
+  return `
+    <nav class="screen-tabs" aria-label="Vis på skjermen">
+      ${tab('main', esc(first))}
+      ${tab('evidence', `Bevis <span class="count">${clueCount}</span>`)}
+    </nav>`
+}
+
+function setTab(tab) {
+  if (state.tab === tab) return
+  state.tab = tab
+  closeSpotlight({ redraw: false })
+  render()
+}
+
+// The evidence page: every clue the host has revealed, as photo + title +
+// short description, in the order they came. The newest is marked; one that
+// arrives while this page is up slides in. Click a card for the full text.
+function renderEvidence(polaroids) {
+  if (polaroids.length === 0) {
+    return `
+      <section class="screen-evidence empty">
+        <p class="kicker">${icon(I.evidence, { lead: true })}Bevis</p>
+        <p class="ev-empty">Ingen bevis ennå.</p>
+      </section>`
+  }
+  const { cols, rows } = evidenceGrid(polaroids.length)
+  const newestId = polaroids[polaroids.length - 1].id
+  const cards = polaroids
+    .map((p, i) => {
+      const classes = ['ev-card']
+      if (p.image_url) classes.push('has-image')
+      if (p.id === newestId) classes.push('newest')
+      if (p.id === state.arriveId) classes.push('arrive')
+      return `
+        <article class="${classes.join(' ')}" data-clue="${esc(p.id)}">
+          ${p.image_url ? `<div class="ev-img"><img src="${esc(p.image_url)}" alt="${esc(p.title)}" /></div>` : ''}
+          <div class="ev-text">
+            <p class="ev-num">Bevis ${i + 1}${p.id === newestId ? ' · siste nytt' : ''}</p>
+            <h2 class="ev-title">${esc(p.title)}</h2>
+            <div class="ev-caption">${paragraphs(p.caption)}</div>
+          </div>
+        </article>`
+    })
+    .join('')
+  return `
+    <section class="screen-evidence">
+      <div class="ev-grid" style="--cols:${cols};--rows:${rows}">${cards}</div>
+    </section>`
+}
+
+// Columns/rows for the evidence cards: one row while there are few (big
+// photos), two rows after that.
+function evidenceGrid(count) {
+  const cols = [[4, count], [8, Math.ceil(count / 2)], [Infinity, Math.ceil(count / 3)]].find(([max]) => count <= max)[1]
+  return { cols, rows: Math.max(1, Math.ceil(count / cols)) }
 }
 
 // Phase 1: guests arriving. Just the title, over the mood image.
@@ -453,7 +546,7 @@ function renderSearchVote(suspects) {
     field: 'search_votes',
     editable: true,
     head: 'Hvem skal ransakes?',
-    banner: `<p class="vote-rule">De tre med flest stemmer må vise fram alt de har på seg. <strong>Morderen vil ikke være en av dem.</strong></p>`,
+    banner: `<p class="vote-rule">De tre med flest stemmer blir ransaket: kroppen, alt de bærer på og jakka. <strong>Morderen vil ikke være en av dem.</strong></p>`,
     mark: (s) => (searched(s) ? { cls: 'searched', badge: 'Ransakes' } : null),
   })
 }
@@ -720,6 +813,10 @@ function wireShow() {
   app.querySelectorAll('[data-vote]').forEach((btn) =>
     btn.addEventListener('click', () => changeVote(btn.dataset.vote, btn.dataset.field, Number(btn.dataset.delta)))
   )
+  // Etterforskning / Bevis.
+  app.querySelectorAll('[data-tab]').forEach((btn) =>
+    btn.addEventListener('click', () => setTab(btn.dataset.tab))
+  )
   // The countdown buttons.
   app.querySelectorAll('[data-timer]').forEach((btn) =>
     btn.addEventListener('click', () => setTimer(btn.dataset.timer))
@@ -762,6 +859,23 @@ function fitAll() {
   fitText(app.querySelector('.clue-latest .caption'), { min: 1.3 * vh, max: 3.2 * vh })
   fitText(app.querySelector('.spotlight-text .caption'), { min: 1.8 * vh, max: 5.2 * vh })
 
+  // Evidence cards: one shared text size for the cards with a photo, and one
+  // for the text-only cards (they have far more room), so each kind looks even.
+  for (const sel of ['.ev-card.has-image', '.ev-card:not(.has-image)']) {
+    const cards = [...app.querySelectorAll(sel)]
+    if (cards.length === 0) continue
+    const boxes = cards.map((c) => c.querySelector('.ev-text'))
+    const fits = () => boxes.every(fitsBox)
+    // fitText sizes one element; apply the size it finds to every card.
+    const probe = { style: {} }
+    fitText(probe, {
+      min: 1.1 * vh,
+      max: 3.6 * vh,
+      fits: () => { boxes.forEach((b) => { b.style.fontSize = probe.style.fontSize }); return fits() },
+    })
+    boxes.forEach((b) => { b.style.fontSize = probe.style.fontSize })
+  }
+
   // One shared size for every suspect tile, so the board looks even.
   const gallery = app.querySelector('.gallery')
   if (gallery) {
@@ -795,11 +909,16 @@ document.addEventListener('fullscreenchange', () => {
 })
 
 // Keyboard for whoever sits at the PC: F = full screen, 1–9 = show that clue,
-// space or Enter = close the clue. (Esc is taken by the browser in full screen.)
+// space or Enter = close the clue, E = Etterforskning, B = Bevis.
+// (Esc is taken by the browser in full screen.)
 document.addEventListener('keydown', (e) => {
   if (state.view !== 'show' || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'f' || e.key === 'F') {
     toggleFullscreen()
+  } else if ((e.key === 'b' || e.key === 'B') && tabsAllowed(state.data)) {
+    setTab('evidence')
+  } else if ((e.key === 'e' || e.key === 'E') && tabsAllowed(state.data)) {
+    setTab('main')
   } else if (/^[1-9]$/.test(e.key)) {
     const clue = state.data.polaroids[Number(e.key) - 1]
     if (clue) {

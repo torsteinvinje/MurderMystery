@@ -77,6 +77,10 @@ body.screen-mode {
   text-align: right;
   max-width: 42vw;
 }
+/* With the tabs and the countdown in the bar, the phase sentence wraps
+   instead of squeezing the title. */
+.screen-bar:has(.screen-tabs) .screen-phase { max-width: 24vw; }
+.screen-bar:has(.screen-tabs) .screen-title { min-width: 14vw; }
 .screen-phase .pill {
   background: var(--accent);
   color: #fff;
@@ -88,6 +92,41 @@ body.screen-mode {
 }
 .screen-phase .line { font-size: 1.9vh; color: var(--text-muted); }
 .screen-phase.changed .pill { animation: phase-pulse 1.2s ease-out 3; }
+
+/* Etterforskning / Bevis: which page the TV shows (clicked at the PC). */
+.screen-tabs {
+  display: flex;
+  gap: 0.4vw;
+  padding: 0.4vh;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.screen-tab {
+  margin: 0;
+  padding: 0.7vh 1.3vw;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 2.1vh;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.screen-tab:hover { background: var(--border); filter: none; color: var(--text); }
+.screen-tab.active { background: var(--text); color: #fff; }
+.screen-tab .count {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-left: 0.3em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.85em;
+  text-align: center;
+}
 
 /* The countdown: big enough to read from the sofa. */
 .screen-timer {
@@ -290,6 +329,79 @@ body.screen-mode {
 .vote-total { margin: 0; text-align: center; font-size: 2.4vh; color: var(--text-muted); }
 /* Mouse idle: the TV shows only names and numbers. */
 body.screen-idle .vote-btns { opacity: 0; }
+
+/* --- The evidence page: photo + title + short description per clue -------- */
+
+.screen-evidence {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.screen-evidence.empty {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.screen-evidence.empty .kicker { font-size: 2.4vh; color: var(--accent); }
+.ev-empty { font-size: 5vh; font-weight: 800; color: var(--text-muted); margin: 0; }
+.ev-grid {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: 1.6vh 1.2vw;
+}
+.ev-card {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 0.7vh solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  cursor: pointer;
+}
+.ev-card.newest { border-top-color: var(--accent); }
+.ev-card.arrive { animation: ev-arrive 0.9s ease-out both; }
+@keyframes ev-arrive {
+  0% { opacity: 0; transform: translateY(3vh) scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+/* The photo takes most of the card; the whole photo is always shown. */
+.ev-img {
+  flex: 1 1 56%;
+  min-height: 0;
+  background: #14161b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ev-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ev-text {
+  flex: 0 0 44%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1.2vh 1vw 1.4vh;
+}
+.ev-card:not(.has-image) .ev-text { flex: 1 1 auto; }
+.ev-num {
+  margin: 0;
+  font-size: 0.7em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.ev-title { margin: 0.1em 0 0.25em; font-size: 1.3em; line-height: 1.1; letter-spacing: -0.01em; }
+.ev-caption { line-height: 1.3; }
+.ev-caption p { margin: 0 0 0.4em; }
+.ev-caption p:last-child { margin-bottom: 0; }
 
 /* --- The board: suspects + clues --------------------------------------------- */
 
@@ -567,5 +679,6 @@ body.screen-idle .screen-controls { opacity: 0; pointer-events: none; }
   .screen-reveal.dramatic .killer-tag,
   .screen-reveal.dramatic .verdict,
   .screen-timer.done,
+  .ev-card.arrive,
   .screen-reveal.dramatic .resolution { animation: none; }
 }

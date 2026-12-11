@@ -130,6 +130,12 @@ før). Den som sitter ved PC-en kan trykke F for fullskjerm og 1–9 for å vise
 et tidligere bevis igjen. Musepekeren skjules av seg selv, og skjermen ber
 PC-en om ikke å gå i dvale (Chrome/Edge).
 
+**Etterforskning / Bevis:** mens etterforskningen og avstemningene pågår har
+toppfeltet to faner som den ved PC-en kan klikke på (eller tastene E og B).
+«Bevis» viser alle bevisene som er avslørt, med bilde, tittel og kort tekst;
+et nytt bevis glir inn der mens siden står oppe. Klikk et bevis for hele
+teksten. Når verten bytter fase, går skjermen tilbake til fasens egen visning.
+
 **Hemmelighold:** storskjermen er innlogget som verten, men står midt i
 rommet — så den behandles som en gjest. `screen_get_game` gir bare navn,
 beskrivelse og «Dette vet alle», og bare bevis som er avslørt. Hemmeligheter

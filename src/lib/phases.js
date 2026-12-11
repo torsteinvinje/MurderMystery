@@ -35,8 +35,8 @@ export const PHASES = [
     // to search. Votes are entered on the big-screen PC (search_votes).
     id: 'ransaking',
     label: 'Ransakingen',
-    player: 'Hvem skal ransakes? De tre med flest stemmer må vise fram alt de har på seg.',
-    script: 'Alle sier hvem de vil ransake. Legg inn stemmene på storskjerm-PC-en med + og − — de tre med flest blir merket. Ransak dem — alt de har på seg — og avslør det dere finner under «Bevis».',
+    player: 'Hvem skal ransakes? De tre med flest stemmer blir ransaket: kroppen, alt de bærer på og jakka.',
+    script: 'Alle sier hvem de vil ransake. Legg inn stemmene på storskjerm-PC-en med + og − — de tre med flest blir merket. Ransak dem — kroppen, alt de bærer på (lommebok o.l.) og jakka — og avslør det dere finner under «Bevis».',
     screen: 'Hvem skal ransakes? De tre med flest blir ransaket.',
   },
   {
