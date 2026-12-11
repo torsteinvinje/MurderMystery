@@ -287,10 +287,8 @@ body.screen-mode {
 .vote-tile { position: relative; }
 .vote-tile.leading,
 .vote-tile.searched { border: 0.4vh solid var(--accent); background: var(--accent-soft); }
+/* Sits above the name, in the flow, so it never covers it. */
 .vote-badge {
-  position: absolute;
-  top: 1vh;
-  right: 1vw;
   background: var(--accent);
   color: #fff;
   border-radius: 999px;
@@ -299,6 +297,19 @@ body.screen-mode {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+.vote-tile.tied { border: 0.4vh dashed var(--text); background: #fff6db; }
+.vote-tile.tied .vote-badge { background: var(--text); }
+/* A tie for the last search place: revote by show of hands. */
+.vote-tie {
+  margin: 0 auto;
+  padding: 0.8vh 1.6vw;
+  border-radius: 999px;
+  background: var(--text);
+  color: #fff;
+  font-size: 2.8vh;
+  font-weight: 800;
+  text-align: center;
 }
 /* The stakes, under the heading. */
 .vote-rule { margin: -0.6vh 0 0; text-align: center; font-size: 2.8vh; color: var(--text-muted); }

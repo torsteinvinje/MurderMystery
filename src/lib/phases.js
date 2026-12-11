@@ -36,7 +36,7 @@ export const PHASES = [
     id: 'ransaking',
     label: 'Ransakingen',
     player: 'Hvem skal ransakes? De tre med flest stemmer blir ransaket: kroppen, alt de bærer på og jakka.',
-    script: 'Alle sier hvem de vil ransake. Legg inn stemmene på storskjerm-PC-en med + og − — de tre med flest blir merket. Ransak dem — kroppen, alt de bærer på (lommebok o.l.) og jakka — og avslør det dere finner under «Bevis».',
+    script: 'Alle sier hvem de vil ransake. Legg inn stemmene på storskjerm-PC-en med + og − — de tre med flest blir merket. Likt om siste plass? Omstemming ved håndsopprekning mellom dem, og juster stemmene. Ransak dem — kroppen, alt de bærer på (lommebok o.l.) og jakka — og avslør det dere finner under «Bevis».',
     screen: 'Hvem skal ransakes? De tre med flest blir ransaket.',
   },
   {

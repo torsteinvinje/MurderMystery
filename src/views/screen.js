@@ -536,18 +536,40 @@ function renderVoting(suspects, { editable }) {
 }
 
 // «Ransakingen»: the room votes on whom to search. The three with the most
-// votes are marked live; on a tie for third place, everyone tied is marked
-// and the host settles it (add or remove a vote).
-function renderSearchVote(suspects) {
+// votes are marked live. If several have the same number of votes for the
+// last place(s), they are marked «Omstemming» instead, and the room votes
+// again between them by show of hands; the host then adds or removes a
+// vote on the PC until it is settled.
+const SEARCH_SPOTS = 3
+
+function searchResult(suspects) {
   const count = (s) => s.search_votes ?? 0
-  const searched = (s) => count(s) > 0 && suspects.filter((o) => count(o) > count(s)).length < 3
+  const voted = suspects.filter((s) => count(s) > 0)
+  if (voted.length <= SEARCH_SPOTS) return { sure: voted, tied: [] }
+  const third = voted.map(count).sort((a, b) => b - a)[SEARCH_SPOTS - 1]
+  const sure = voted.filter((s) => count(s) > third)
+  const atThird = voted.filter((s) => count(s) === third)
+  // Everyone on the third-place number fits: no tie to settle.
+  if (sure.length + atThird.length <= SEARCH_SPOTS) return { sure: [...sure, ...atThird], tied: [] }
+  return { sure, tied: atThird }
+}
+
+function renderSearchVote(suspects) {
+  const { sure, tied } = searchResult(suspects)
+  const spots = SEARCH_SPOTS - sure.length
+  const tieLine = tied.length
+    ? `<p class="vote-tie">Likt mellom ${esc(listNames(tied))} om ${spots === 1 ? 'den siste plassen' : `de siste ${spots} plassene`}: omstemming ved håndsopprekning!</p>`
+    : ''
   return voteBoard({
     suspects,
     field: 'search_votes',
     editable: true,
     head: 'Hvem skal ransakes?',
-    banner: `<p class="vote-rule">De tre med flest stemmer blir ransaket: kroppen, alt de bærer på og jakka. <strong>Morderen vil ikke være en av dem.</strong></p>`,
-    mark: (s) => (searched(s) ? { cls: 'searched', badge: 'Ransakes' } : null),
+    banner: `<p class="vote-rule">De tre med flest stemmer blir ransaket: kroppen, alt de bærer på og jakka.</p>${tieLine}`,
+    mark: (s) =>
+      sure.includes(s) ? { cls: 'searched', badge: 'Ransakes' }
+        : tied.includes(s) ? { cls: 'tied', badge: 'Omstemming' }
+          : null,
   })
 }
 
